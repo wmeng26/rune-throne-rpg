@@ -851,11 +851,12 @@ function openSkills() {
     return any ? html : '';
   };
   openModal(`<h2 class="lore-title">⚔ 技能栏</h2>
-    ${group('主角 · ' + S.name, ['strike', 'heavy', 'whirlslash', 'dawnslash', 'taunt', 'runeb', 'tideb', 'harvestwave', 'warhorn', 'knell'])}
+    ${group('主角 · ' + S.name, ['strike', 'heavy', 'whirlslash', 'dawnslash', 'taunt', 'counter', 'runeb', 'tideb', 'harvestwave', 'warhorn', 'knell'])}
     ${group('艾莉娅·星语', ['starfire', 'starshield', 'starheal'], true)}
     ${group('索恩·铁须', ['whirl', 'ironwall', 'warcry'], true)}
     ${group('卡雅', ['harpoon', 'whalelash', 'tidecircle'], true)}
     <p class="panel-note">战斗中，主角技能会出现在指令栏；同伴是独立战斗单位，按「态势」（均衡 / 强攻 / 守护）自动施展各自的技能，可在战斗指令栏一键切换。主角的「防御」可以硬接敌人预告的重击。斗气每回合恢复：主角 +2，同伴 +1。</p>
+    <p class="panel-note">⚔ <b>架势·破势</b>——每个敌人都有架势条（血条下的金条）：实打实的伤害会撼动架势（会心 ×2），打满当场「破势」——踉跄失措跳过一次行动，且 2 回合内受伤加重。集火速破，还是分散清场，自己权衡。</p>
     <p class="panel-note">✦ <b>熟练度</b>——每个技能越用越强：10 次进「贰式」（伤害/回复技威力成长，辅助技斗气消耗 -1），25 次「叁式」（再进一步）。主角与同伴通用，进阶当场会在日志里宣告。</p>`,
     [{ text: '合上', primary: true }]);
 }
@@ -919,8 +920,17 @@ function openChar() {
 
 /* ================= 战斗 v2 =================
  * 回合流程：意图宣告 → 玩家行动（技能/防御/道具/逃跑/态势）→ 同伴协同（态势AI）→ 敌方行动 → 回合结算
- * opts.bonus 为「先手」：首回合敌人措手不及（跳过敌方行动）。 */
-const MOVE_HINT = { heavy: '高伤害！', poison: '淬毒！', shield: '凝聚护盾', stun: '试图锁住你的行动', buff: '鼓舞敌众', drain: '汲取生命', evade: '雾化回避' };
+ * opts.bonus 为「先手」：首回合敌人措手不及（跳过敌方行动）。
+ * 架势·破势：每个敌人有架势条（随其上限生命衍生）——打在身上的实伤会撼动架势
+ *   （会心 ×2），打满当场「破势」：踉跄跳过一次行动，且 2 回合内受伤 ×1.5；
+ *   集火速破，还是分散清场，成为真正的目标取舍。
+ * 看破（玩家技）：凝神待机，攻向主角的下一击被卸去一半力道并顺势反击；触发前不随回合消退。
+ * 敌方新动作：sunder 破甲（凿裂甲胄，我方 2 回合承伤 +2）；summon 唤援（把内联的
+ *   援军拉进战场，times 限次，狂化/侵蚀回响同乘缩放，进场单位次回合才行动）。 */
+const MOVE_HINT = { heavy: '高伤害！', poison: '淬毒！', shield: '凝聚护盾', stun: '试图锁住你的行动', buff: '鼓舞敌众', drain: '汲取生命', evade: '雾化回避', sunder: '碎甲！', summon: '唤援！', broken: '踉跄失措' };
+
+/* 架势上限：随最大生命走——小怪两三击撼碎，重甲敌与镇守者要持续集火 */
+function posMaxOf(max) { return Math.max(5, Math.round(max * 0.5) + 3); }
 
 function buildUnits(en, mod) {
   const defs = en.units || [{
@@ -938,6 +948,7 @@ function buildUnits(en, mod) {
       def: d.def || 0,
       moves: d.moves, rageAt: d.rageAt, rageText: d.rageText, die: d.die,
       shield: 0, evade: false, raged: false, cd: {}, next: null,
+      pos: 0, posMax: posMaxOf(Math.round(d.hp * (mod && mod.hpMult || 1))), broken: 0,   // 架势·破势
     };
   });
 }
@@ -962,6 +973,7 @@ function hitEnemy(u, dmg, opt = {}) {
   let d = Math.max(1, Math.round(dmg));
   let crit = false;
   if (kind === 'atk' && Math.random() < 0.12 + equipTotals().crit + ((S.boons && S.boons.crit) || 0)) { crit = true; d = Math.round(d * 1.8); }
+  if (u.broken > 0) d = Math.round(d * 1.5);              // 破势：架势崩碎，破绽大开
   if (kind === 'atk' && u.def) d = Math.max(1, d - u.def);
   if (C.atkUp) d += 2;
   if (u.shield > 0 && d > 0) {
@@ -972,6 +984,14 @@ function hitEnemy(u, dmg, opt = {}) {
   if (d > 0) {
     u.hp -= d;
     logLine(`${opt.actor || S.name}使出【${opt.skill || '攻击'}】！对${u.name}造成 ${d} 点伤害${crit ? '——会心一击！' : '。'}`, crit ? 'good' : '');
+    // 架势：实打实落在身上的力道会撼动架势（会心 ×2）；破势期间不重蓄
+    if (u.hp > 0 && u.broken <= 0) {
+      u.pos += crit ? d * 2 : d;
+      if (u.pos >= u.posMax) {
+        u.pos = 0; u.broken = 2;
+        logLine(`💥 ${u.name}的架势被击碎了！——它踉跄失措，破绽大开（2回合受伤加重）。`, 'good');
+      }
+    }
   }
   if (u.hp <= 0) { u.hp = 0; logLine(u.die || `${u.name}倒下了！`, 'good'); }
   return d;
@@ -1000,8 +1020,9 @@ function hitPlayer(raw, u, m) {
   let d = Math.max(1, Math.round(raw));
   if (C.enemyWeak) d = Math.max(1, d - 2);
   d = Math.max(1, d - equipTotals().def - ((S.boons && S.boons.def) || 0));
+  if (C.armorBreak) d += 2;                               // 破甲：甲胄被凿裂，攻势咬得更深
   if (C.guard) d = Math.max(1, Math.round(d * 0.35));
-  const tag = C.guard ? '，护盾挡下大半' : '';
+  const tag = (C.guard ? '，护盾挡下大半' : '') + (C.armorBreak ? '，破甲！' : '');
   if (m && m.type === 'heavy') logLine(`${u.name}${m.text || `使出【${m.name}】`}（${d} 点伤害${tag}）`, 'hurt');
   else logLine(`${u.name}以【${m ? m.name : '攻击'}】击中了你！（${d} 点伤害${tag}）`, 'hurt');
   S.hp -= d;
@@ -1011,9 +1032,10 @@ function hitAlly(id, raw, u, m) {
   let d = Math.max(1, Math.round(raw));
   if (C.enemyWeak) d = Math.max(1, d - 2);
   d = Math.max(1, d - 1);                     // 同伴久经沙场，自带基础护甲
+  if (C.armorBreak) d += 2;                               // 破甲：同伴的轻甲同样被凿裂
   if (C.guard) d = Math.max(1, Math.round(d * 0.35));
   const who = ALLY_DEF[id].short;
-  logLine(`${u.name}转向${who}，以【${m ? m.name : '攻击'}】击中！（${d} 点伤害${C.guard ? '，护盾挡下大半' : ''}）`, 'hurt');
+  logLine(`${u.name}转向${who}，以【${m ? m.name : '攻击'}】击中！（${d} 点伤害${C.guard ? '，护盾挡下大半' : ''}${C.armorBreak ? '，破甲！' : ''}）`, 'hurt');
   S.team[id].hp -= d;
   if (S.team[id].hp <= 0) { S.team[id].hp = 0; logLine(`${who}眼前一黑，昏厥倒下！`, 'hurt'); }
   return d;
@@ -1028,8 +1050,9 @@ function pickVictim() {
 
 /* ---------- 意图 ---------- */
 function pickMove(u) {
+  if (u.broken > 0) return { name: '架势崩碎', type: 'broken' };   // 破势：踉跄失措，来不及动作
   const moves = (u.moves && u.moves.length) ? u.moves : [{ name: '攻击', type: 'atk' }];
-  const avail = moves.filter(m => !(u.cd[m.name] > 0));
+  const avail = moves.filter(m => !(u.cd[m.name] > 0) && (m.type !== 'summon' || (u.sumLeft === undefined ? (m.times || 0) : u.sumLeft) > 0));
   const bag = [];
   for (const m of avail) { const w = m.weight || 1; for (let i = 0; i < w; i++) bag.push(m); }
   const m = bag.length ? bag[rnd(bag.length)] : { name: '攻击', type: 'atk' };
@@ -1037,6 +1060,7 @@ function pickMove(u) {
   if (m.type === 'shield') u.shield += m.amount || 5;   // 护盾在预告时就位，挡住本回合伤害
   if (m.type === 'evade') u.evade = true;               // 雾遁同上：本回合物理攻击落空
   if (m.type === 'buff') C.enemyBuff = 2;
+  if (m.type === 'summon' && u.sumLeft === undefined) u.sumLeft = m.times || 0;   // 唤援次数记在单位身上，不动全局数据
   return m;
 }
 function declareIntents() {
@@ -1138,6 +1162,9 @@ function doSkill(skId, target) {
   } else if (sk.kind === 'buff') {
     C.atkUp = 3;
     logLine(`你发出【${sname}】！众人士气大振。（我方伤害 +2，持续2回合）`, 'good');
+  } else if (sk.kind === 'counter') {
+    C.counter = true;
+    logLine(`你收势凝神，【${sname}】敌人的起手式——下一记攻向你的招将被卸去一半力道，并被顺势反击。（触发前持续有效）`, 'good');
   }
   updateHUD(); renderCombat();
 }
@@ -1250,15 +1277,41 @@ async function allyPhase() {
   }
 }
 
+/* 唤援：把动作表里内联的新单位拉进战场（狂化/侵蚀回响同乘缩放） */
+function spawnSummon(host, m) {
+  const s = m.summon, mod = C.mod || null;
+  const max = Math.max(1, Math.round(s.hp * (mod && mod.hpMult || 1)));
+  const nu = {
+    name: s.name + (mod && mod.suffix || ''), char: host.char,
+    hp: max, max,
+    dmg: mod && mod.dmgAdd ? [s.dmg[0] + mod.dmgAdd, s.dmg[1] + mod.dmgAdd] : s.dmg,
+    def: s.def || 0, moves: s.moves, die: s.die,
+    shield: 0, evade: false, raged: false, cd: {}, next: null,
+    pos: 0, posMax: posMaxOf(max), broken: 0,
+  };
+  C.units.push(nu);
+  logLine(`${host.name}${m.text || '发出唤援的信号'}——${nu.name}从暗处赶来增援！`, 'evil');
+  return nu;
+}
+
 /* ---------- 敌方回合 ---------- */
 async function enemyPhase() {
-  for (const u of C.units) {
+  for (const u of C.units.slice()) {   // 快照遍历：唤援进场的单位下一回合才行动
     if (u.hp <= 0) continue;
     const m = u.next || { name: '攻击', type: 'atk' };
-    const roll = u.dmg[0] + rnd(u.dmg[1] - u.dmg[0] + 1) + (u.raged ? 2 : 0) + (C.enemyBuff > 0 ? 2 : 0);
+    let roll = u.dmg[0] + rnd(u.dmg[1] - u.dmg[0] + 1) + (u.raged ? 2 : 0) + (C.enemyBuff > 0 ? 2 : 0);
+    if (m.type === 'broken') { logLine(`${u.name}架势崩碎，踉跄着来不及出手！`, 'good'); continue; }
     if (m.type === 'shield') { logLine(`${u.name}${m.text || `凝聚起护盾`}（🛡 ${u.shield}）`, 'evil'); continue; }
     if (m.type === 'buff') { logLine(`${u.name}${m.text || `发出【${m.name}】`}，敌众士气大振！（其伤害 +2）`, 'evil'); continue; }
+    if (m.type === 'summon') {
+      if (u.sumLeft === undefined) u.sumLeft = m.times || 0;   // 首次执行时把限次记到单位身上
+      if (u.sumLeft > 0) { u.sumLeft--; spawnSummon(u, m); }
+      continue;
+    }
     const victim = pickVictim();   // null=主角，否则为同伴 id
+    // 看破：来敌一击被卸去一半力道（顺势反击在本回合结算后生效）
+    let countered = false;
+    if (!victim && C.counter) { countered = true; roll = Math.ceil(roll * 0.5); }
     if (m.type === 'poison') {
       if (victim) hitAlly(victim, roll * (m.mult || 1), u, m);
       else {
@@ -1283,9 +1336,19 @@ async function enemyPhase() {
     } else if (m.type === 'heavy') {
       if (victim) hitAlly(victim, roll * (m.mult || 1.5), u, m);
       else hitPlayer(roll * (m.mult || 1.5), u, m);
+    } else if (m.type === 'sunder') {
+      if (victim) hitAlly(victim, roll * (m.mult || 1.2), u, m);
+      else hitPlayer(roll * (m.mult || 1.2), u, m);
+      C.armorBreak = 2;
+      logLine('🔨 甲胄被凿裂了！接下来两回合，攻势咬得更深。（我方承伤 +2）', 'hurt');
     } else {
       if (victim) hitAlly(victim, roll, u, m);
       else hitPlayer(roll, u, m);
+    }
+    if (countered && S.hp > 0) {   // 看破反击：顺着旧力未尽之处，还一记狠的
+      C.counter = false;
+      logLine('↩ 看破！你顺着对方旧力未尽之处，还了一记狠的！', 'good');
+      hitEnemy(u, playerAtkBase(), { kind: 'atk', skill: '看破反击' });
     }
     if (S.hp <= 0) return;
   }
@@ -1302,6 +1365,8 @@ function endOfRound() {
   if (C.enemyWeak) C.enemyWeak--;
   if (C.atkUp) C.atkUp--;
   if (C.enemyBuff) C.enemyBuff--;
+  if (C.armorBreak) C.armorBreak--;
+  /* C.counter（看破）不随回合消退——摆出的架势留着，直到吃下一次攻击兑现反击 */
   if (C.poison) {
     C.poison.turns--;
     S.hp -= C.poison.dmg;
@@ -1311,6 +1376,7 @@ function endOfRound() {
   C.guard = false;
   for (const u of C.units) {
     u.evade = false;
+    if (u.broken > 0) u.broken--;
     for (const k of Object.keys(u.cd)) if (u.cd[k] > 0) u.cd[k]--;
   }
 }
@@ -1326,9 +1392,10 @@ async function battle(enId, opts = {}) {
   if (S.echo) mod = mod ? { hpMult: mod.hpMult * 1.15, dmgAdd: mod.dmgAdd + 1, suffix: mod.suffix } : { hpMult: 1.15, dmgAdd: 1 };
   bumpDex(enId, 'seen');   // 见闻录：遭遇即收录（跨周目收集）
   C = {
-    en, units: buildUnits(en, mod),
+    en, units: buildUnits(en, mod), mod,
     elite: !!opts.elite,
     guard: false, enemyWeak: 0, atkUp: 0, enemyBuff: 0,
+    armorBreak: 0, counter: false,
     poison: null, playerStun: false,
     ambush: !!opts.bonus, ended: null,
   };
@@ -1483,15 +1550,19 @@ function renderCombat() {
   let html = '';
   for (const u of C.units) {
     const pct = Math.max(0, (u.hp / u.max) * 100);
+    const posPct = u.broken > 0 ? 100 : Math.max(0, Math.min(100, (u.pos / u.posMax) * 100));
     const tags = [];
     if (u.shield > 0) tags.push(`🛡${u.shield}`);
     if (u.evade) tags.push('🌫物免');
     if (u.raged) tags.push('🔥狂怒');
+    if (u.broken > 0) tags.push('💔破势');
+    else if (u.pos > 0) tags.push(`架势${u.pos}/${u.posMax}`);
     html += `<div class="enemy-row${u.hp <= 0 ? ' dead' : ''}">
       <img src="${u.char || ''}" alt="">
       <div class="e-info">
         <div class="e-name">${u.name}${tags.length ? '<span class="e-tags">' + tags.join(' ') + '</span>' : ''}</div>
         <div class="bar"><div class="bar-fill enemy" style="width:${pct}%"></div></div>
+        <div class="bar pos"><div class="bar-fill pos" style="width:${posPct}%"></div></div>
       </div></div>`;
   }
   list.innerHTML = html;
@@ -1510,6 +1581,8 @@ function renderCombat() {
   if (C.enemyWeak) st.push(`敌胆寒↓2（${C.enemyWeak}）`);
   if (C.atkUp) st.push(`我方士气↑2（${C.atkUp}）`);
   if (C.enemyBuff) st.push(`敌势↑2（${C.enemyBuff}）`);
+  if (C.counter) st.push('👁 看破（待机反击）');
+  if (C.armorBreak) st.push(`🔨 破甲（承伤+2，余${C.armorBreak}回合）`);
   if (C.poison) st.push('⛔ 中毒');
   $('#esp-line').textContent = `✦ 你的斗气 ${S.sp}/${S.spMax}` + (st.length ? ' ｜ ' + st.join(' ｜ ') : '');
 }

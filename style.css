@@ -130,6 +130,10 @@ button{font-family:inherit;cursor:pointer;touch-action:manipulation;-webkit-user
 .bar-fill{display:block;height:100%;width:100%;transition:width .35s ease;border-radius:6px;}
 .bar-fill.enemy{background:linear-gradient(90deg,var(--enemy),var(--enemy2));}
 .bar-fill.hp{background:linear-gradient(90deg,var(--hp),var(--hp2));}
+/* 敌方架势条：细一条压在血条底下，打满即「破势」 */
+.enemy-row .bar.pos{height:5px;margin-top:3px;min-width:70px;border-radius:3px;}
+.bar-fill.pos{background:linear-gradient(90deg,#c8a24a,#f0d080);}
+.enemy-row.dead .bar.pos{display:none;}
 .sp-line{font-size:12px;color:#8fd0e8;letter-spacing:1.5px;}
 
 /* ---------- 指令栏 ---------- */

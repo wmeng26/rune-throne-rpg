@@ -203,6 +203,7 @@ const SKILLS = {
   whirlslash: { icon: '🌀', name: '回旋斩',   cost: 5, kind: 'atk',  power: 0.75, weapon: true, all: true, lv: 4, grow: [1, 2], desc: '横扫全场敌人（Lv.4 解锁）' },
   dawnslash:  { icon: '🌅', name: '破晓斩',   cost: 7, kind: 'atk',  power: 2.6,  weapon: true, lv: 8, grow: [2, 5], desc: '蓄力迎着晨光劈下的一记重斩' },
   taunt:      { icon: '📢', name: '破胆吼',   cost: 3, kind: 'debuff', desc: '震慑全体敌人，其伤害-2，持续2回合' },
+  counter:    { icon: '💫', name: '看破',     cost: 2, kind: 'counter', desc: '凝神看破敌方起手——攻向你的下一击被卸去一半力道，并被顺势反击（触发前持续有效）' },
   runeb:      { icon: '☀️', name: '符文之刃', cost: 6, kind: 'magic', power: 2.4, weapon: true, reqFlag: 'rune',   grow: [2, 4], desc: '以晨曦符文附剑，圣光一击（无视护甲）' },
   tideb:      { icon: '🌊', name: '潮汐之刃', cost: 8, kind: 'magic', power: 2.7, weapon: true, reqFlag: 'rune3',  grow: [2, 5], desc: '以海洋之印附剑，怒潮一击（无视护甲）' },
   harvestwave:{ icon: '🌾', name: '穗浪千重', cost: 8, kind: 'magic', power: 1.5, weapon: true, all: true, reqFlag: 'rune4', grow: [2, 3], desc: '金色的麦浪横扫全场（无视护甲）' },
@@ -223,7 +224,8 @@ const SKILLS = {
  * 每个敌人是一次「遭遇」：units 为敌方小队（缺省时为顶层字段描述的单体）。
  * 单位字段：name / hp / dmg:[min,max] / def 物理减伤(魔法无视) / moves 动作表 / die 倒下叙述
  * 动作 type：atk 普攻 / heavy 重击(意图预告) / poison 淬毒 / shield 凝盾 / stun 锁链眩晕 /
- *            buff 士气(全体伤害+2) / drain 汲命 / evade 雾遁(物免，魔法仍有效)
+ *            buff 士气(全体伤害+2) / drain 汲命 / evade 雾遁(物免，魔法仍有效) /
+ *            sunder 破甲(我方2回合承伤+2) / summon 唤援(内联 summon 援军，times 限次)
  * cd 为动作冷却回合；weight 抽取权重(默认1)；hint 意图提示。
  * 遭遇级字段：exp / gold / noFlee / intro / win / death[] / loseText[] / rageAt(单位) */
 const ENEMIES = {
@@ -1017,6 +1019,14 @@ const ENEMIES = {
       { name: '覆阵斩', type: 'heavy', mult: 1.8, cd: 2, hint: '极高伤害，务必防御！', text: '残甲里抽出一柄断戟，横贯整条军道——【覆阵斩】！' },
       { name: '军令', type: 'buff', cd: 4, hint: '鼓舞敌众', text: '抬手一挥：「此阵，一步不退。」' },
       { name: '残旗护壁', type: 'shield', amount: 8, cd: 4, hint: '正在凝聚护盾', text: '半面残旗迎风展开，旗影结成一面壁。' },
+      { name: '点卒', type: 'summon', times: 1, cd: 4, hint: '唤援！',
+        summon: { name: '覆阵残卒', hp: 24, dmg: [3, 5],
+          moves: [
+            { name: '锈矛', type: 'atk', weight: 2 },
+            { name: '补位突刺', type: 'heavy', mult: 1.5, cd: 2, hint: '高伤害！', text: '补进空位，锈矛直取你的破绽——【补位突刺】！' },
+          ],
+          die: '残卒跪倒下来，散作一把锈末——这一千年的岗，它终于可以交了。' },
+        text: '剑指军道深处的黑暗：「列队——补位。」' },
     ],
     intro: '覆阵窟最深处的军道上，一位亡帅按剑立着，残甲上的将旗只剩半面。他等这道军令，等了一千年：「报上名来——然后，过阵。」',
     win: '亡帅缓缓收剑，向着南方——家的方向——行了一个完整的军礼，才随旗影散去。覆阵窟的鼓声，从此停了。',
@@ -1049,6 +1059,7 @@ const ENEMIES = {
       { name: '锁链', type: 'atk', weight: 2 },
       { name: '缚身链', type: 'stun', chance: 0.35, cd: 3, hint: '可能锁住你的行动！', text: '整面黑牢的铁链活了过来——【缚身链】！' },
       { name: '拖曳重击', type: 'heavy', mult: 1.6, cd: 2, hint: '高伤害！', text: '拖着锁链整个人撞过来——【拖曳重击】！' },
+      { name: '镣锤砸甲', type: 'sunder', mult: 1.1, cd: 3, hint: '碎甲！', text: '拴着铁镣的锤头抡圆了，专砸你的甲缝——【镣锤砸甲】！' },
     ],
     intro: '锁链声先到，狱卒后到——它拖着一整面牢门的铁链，链头全都朝着你。这里关过的东西，没一个走着出去。',
     win: '狱卒的铁链哗啦散了一地。最深处的黑牢门开了条缝，里面传来一声很久没听过的、活人的呼吸。',
@@ -1067,6 +1078,14 @@ const ENEMIES = {
       { name: '禁锢锁链', type: 'stun', chance: 0.35, cd: 3, hint: '可能锁住你的行动！', text: '渊喉里所有牢门的锁链同时腾空——【禁锢锁链】！' },
       { name: '黑牢护壁', type: 'shield', amount: 10, cd: 4, hint: '正在凝聚护盾', text: '两面牢门合拢在他身前，结成黑壁。' },
       { name: '汲魂', type: 'drain', mult: 1.0, cd: 4, hint: '汲取生命', text: '名册翻页，你的名字被念了出来——【汲魂】。' },
+      { name: '提刑', type: 'summon', times: 1, cd: 4, hint: '唤援！',
+        summon: { name: '无光狱卒', hp: 30, dmg: [4, 6], def: 1,
+          moves: [
+            { name: '锁链', type: 'atk', weight: 2 },
+            { name: '拖曳重击', type: 'heavy', mult: 1.6, cd: 2, hint: '高伤害！', text: '拖着锁链整个人撞过来——【拖曳重击】！' },
+          ],
+          die: '狱卒的铁链哗啦散了一地，黑牢里少了一个看门的。' },
+        text: '名册一合，声音落进廊下：「提刑——带人。」' },
     ],
     intro: '渊喉尽头，无光典狱长从典狱之座上起身。整座地牢的铁器同时震了一下——狱主到岗，点名开始。',
     win: '名册散页。典狱长的黑袍空了——渊喉深处，那些被缴了名字的囚徒们，一个接一个，把自己的名字领了回去。',
@@ -1102,6 +1121,7 @@ const ENEMIES = {
     moves: [
       { name: '夯击', type: 'atk', weight: 2 },
       { name: '石胎重压', type: 'heavy', mult: 1.5, cd: 2, hint: '高伤害！', text: '整座石胎朝你倾压下来——【石胎重压】！' },
+      { name: '千钧裂甲', type: 'sunder', mult: 1.1, cd: 3, hint: '碎甲！', text: '夯锤般的手臂带着整座山的分量直落甲胄——【千钧裂甲】！' },
       { name: '合掌', type: 'shield', amount: 5, cd: 4, hint: '正在凝聚护盾', text: '两只没刻完的手缓缓合拢，把要害护进掌心。' },
     ],
     intro: '龛室深处，一尊等身高的石胎从龛座上直直站起——先王的身形、合掌的手势，偏偏没有脸。三百年了，它还在等一张脸，等得石头都醒了。',
@@ -1213,6 +1233,7 @@ const ENEMIES = {
       { name: '押旗冲锋', type: 'heavy', mult: 1.8, cd: 2, hint: '极高伤害，务必防御！', text: '他抱起断杆，像当年抱着旗冲锋——【押旗冲锋】！' },
       { name: '残旗鼓', type: 'buff', cd: 4, hint: '鼓舞敌众', text: '断旗在他身后猎猎作响，窖堂里的甲叶齐齐应了一声！' },
       { name: '盾壁', type: 'shield', amount: 12, cd: 4, hint: '正在凝聚护盾', text: '周身的盾片拔地而起，拼成一面盾壁。' },
+      { name: '盾缘劈甲', type: 'sunder', mult: 1.2, cd: 3, hint: '碎甲！', text: '他把半面盾的棱刃抡成斧头，直劈你的甲缝——【盾缘劈甲】！' },
     ],
     intro: '窖堂正中，最高的那杆旗底下，一副用盾片拼补的空甲拄着断旗杆缓缓起身。旗上的纹样早磨平了——一支连名字都没留下的小军，最后一面旗。',
     win: '空甲散成一堆盾片。最上面那面盾的内侧写着一行炭字：「旗在这儿，人也算到齐了。」磨平的旗缓缓从杆上滑落，叠进盾片堆里——像终于躺下了。',

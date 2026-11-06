@@ -23,9 +23,24 @@ for (const [id, en] of Object.entries(ENEMIES)) {
 }
 if (ENEMY_LORE) for (const id of Object.keys(ENEMY_LORE)) if (!ENEMIES[id]) errs.push(`见闻注无主: ${id}`);
 
+/* 敌人动作表：type 白名单 / 唤援动作的内联援军配置齐全 */
+const KNOWN_MOVE_TYPES = ['atk', 'heavy', 'poison', 'shield', 'stun', 'buff', 'drain', 'evade', 'sunder', 'summon', 'broken'];
+for (const [id, en] of Object.entries(ENEMIES)) {
+  const defs = en.units || [{ name: en.name, moves: en.moves }];
+  for (const d of defs) for (const m of (d.moves || [])) {
+    if (!KNOWN_MOVE_TYPES.includes(m.type)) errs.push(`敌人动作类型未知: ${id} (${d.name || en.name}) -> ${m.name}:${m.type}`);
+    if (m.type === 'summon') {
+      const s = m.summon;
+      if (!s || !s.name || typeof s.hp !== 'number' || !Array.isArray(s.dmg) || !Array.isArray(s.moves) || !s.moves.length)
+        errs.push(`唤援动作配置不全（summon 需 name/hp/dmg/moves）: ${id} -> ${m.name}`);
+      if (typeof m.times !== 'number' || m.times < 1) errs.push(`唤援缺 times 限次: ${id} -> ${m.name}`);
+    }
+  }
+}
+
 /* 技能表：kind 白名单 / grow 熟练配置（二元数值数组，只配给伤害/治疗/护盾附带回复技）/ cost 非负 */
 for (const [id, sk] of Object.entries(SKILLS)) {
-  if (!['atk', 'magic', 'heal', 'guard', 'buff', 'debuff'].includes(sk.kind)) errs.push(`技能 kind 未知: ${id} (${sk.name})`);
+  if (!['atk', 'magic', 'heal', 'guard', 'buff', 'debuff', 'counter'].includes(sk.kind)) errs.push(`技能 kind 未知: ${id} (${sk.name})`);
   if (typeof sk.cost !== 'number' || sk.cost < 0) errs.push(`技能 cost 异常: ${id}`);
   if (sk.grow && (!Array.isArray(sk.grow) || sk.grow.length !== 2 || typeof sk.grow[0] !== 'number' || typeof sk.grow[1] !== 'number')) errs.push(`技能 grow 熟练配置异常: ${id} (${sk.name})`);
   if (sk.grow && !['atk', 'magic', 'heal'].includes(sk.kind) && !sk.heal) errs.push(`技能 grow 只配给威力/回复技: ${id} (${sk.name})`);

@@ -1658,6 +1658,82 @@ globalThis.topUp = function () {
     assert(skillCost('taunt') === 2, '熟练减耗：辅助技「破胆吼」贰式斗气消耗 3 → 2');
     S.skillUse.taunt = 25;
     assert(skillCost('taunt') === 1 && skillStage('taunt') === 2, '熟练减耗：叁式「破胆吼」斗气消耗压到 1');
+
+    // —— 战斗深度：架势·破势 / 看破反击 / 破甲 / 唤援 ——
+    console.log('\n—— 战斗深度 · 架势/看破/破甲/唤援 ——');
+    C = { en: ENEMIES.wolves, units: [], mod: null, elite: false, guard: false, enemyWeak: 0,
+      atkUp: 0, enemyBuff: 0, armorBreak: 0, counter: false, poison: null, playerStun: false, ambush: false, ended: null };
+    mode = 'combat';
+    ensureTeam();
+    for (const id of Object.keys(S.team)) S.team[id].hp = 0;   // 同伴全数昏厥 → 敌人必然打主角（目标确定）
+    const dummy = { name: '试招木人', char: '', hp: 100, max: 100, dmg: [5, 5], def: 0,
+      moves: [{ name: '木锤', type: 'atk' }], shield: 0, evade: false, raged: false, cd: {}, next: null,
+      pos: 0, posMax: posMaxOf(100), broken: 0 };
+    C.units.push(dummy);
+    assert(dummy.posMax === 53, '架势条：随最大生命衍生（100 生命 → 架势 53）');
+    // 集火撼架势：实伤逐击累加（魔法系结算绕开会心随机），打满当场破势
+    let swing = 0;
+    while (dummy.broken === 0 && swing++ < 20) hitEnemy(dummy, 12, { kind: 'magic', skill: '试斩' });
+    assert(dummy.broken === 2 && dummy.pos === 0, '破势：架势打满当场击碎——踉跄失措、破绽大开');
+    dummy.next = pickMove(dummy);
+    assert(dummy.next.type === 'broken', '破势意图：碎势中的敌人只能宣告「架势崩碎」');
+    const hpAtBreak = dummy.hp;
+    hitEnemy(dummy, 10, { kind: 'magic', skill: '试斩' });
+    assert(dummy.hp === hpAtBreak - 15, '破势加伤：碎势期间每次受伤 ×1.5（10 → 15）');
+    dummy.broken = 1;
+    endOfRound();
+    assert(dummy.broken === 0, '回合结算：破势按回合回落，架势从头再蓄');
+    // 看破反击：来敌一击被卸半，顺势还击
+    S.hp = S.maxHp;
+    C.counter = true;
+    dummy.hp = 100; dummy.max = 100; dummy.broken = 0; dummy.pos = 0;
+    dummy.next = { name: '木锤', type: 'atk' };
+    const hpC0 = S.hp, dmy0 = dummy.hp;
+    await enemyPhase();
+    const took = hpC0 - S.hp;
+    assert(took === Math.max(1, Math.ceil(5 * 0.5) - equipTotals().def - ((S.boons && S.boons.def) || 0)) && took < 5,
+      '看破：攻向主角的一击被卸去一半力道（实落 ' + took + ' 点）');
+    assert(C.counter === false && dummy.hp < dmy0, '看破反击：顺势还了一记（看破状态当场消耗）');
+    // 破甲：凿裂甲胄，我方承伤 +2 两回合
+    S.hp = S.maxHp;
+    dummy.next = { name: '碎甲锤', type: 'sunder', mult: 1.2 };
+    await enemyPhase();
+    assert(C.armorBreak === 2, '破甲：甲胄被凿裂——2 回合内我方承伤 +2');
+    const base10 = Math.max(1, 10 - equipTotals().def - ((S.boons && S.boons.def) || 0));
+    dummy.next = { name: '木锤', type: 'atk' };
+    const got = hitPlayer(10, dummy, { name: '木锤', type: 'atk' });
+    assert(got === base10 + 2, '破甲承伤：同样一击咬得更深（' + base10 + ' → ' + got + '）');
+    endOfRound(); endOfRound();
+    assert(C.armorBreak === 0, '破甲回落：两回合之后甲胄复原');
+    // 唤援：内联援军进场，限次一次，次回合才接战
+    S.hp = S.maxHp;
+    const host = { name: '点卯官', char: '', hp: 60, max: 60, dmg: [4, 4], def: 0,
+      moves: [{ name: '点卯', type: 'summon', times: 1, summon: { name: '应卯小卒', hp: 12, dmg: [1, 2], moves: [{ name: '乱棍', type: 'atk' }], die: '散了。' } }, { name: '木锤', type: 'atk' }],
+      shield: 0, evade: false, raged: false, cd: {}, next: null, pos: 0, posMax: posMaxOf(60), broken: 0 };
+    C.units = [host];
+    host.next = { name: '点卯', type: 'summon', times: 1, summon: host.moves[0].summon };
+    const nU0 = C.units.length;
+    await enemyPhase();
+    assert(C.units.length === nU0 + 1 && C.units[1].name === '应卯小卒' && C.units[1].posMax === posMaxOf(12), '唤援：内联援军应声进场（架势条同样立起）');
+    assert(host.sumLeft === 0, '唤援限次：times 记在单位身上，用完即止（不动全局数据）');
+    host.next = pickMove(host);
+    assert(host.next.type !== 'summon', '唤援限次：次数耗尽，动作表里不再抽到唤援');
+    assert(S.hp === S.maxHp, '唤援节奏：增援当回合不接战——下一回合才轮到它出手');
+    // 实战串一遍：带唤援的遭遇战，自动打至全胜（援军一并清点）
+    ENEMIES.__testdummy = {
+      name: '试招木偶', char: '', hp: 36, dmg: [2, 3], exp: 4, gold: 1,
+      moves: [
+        { name: '木锤', type: 'atk', weight: 2 },
+        { name: '唤伴', type: 'summon', times: 1, cd: 2, summon: { name: '小木偶', hp: 10, dmg: [1, 2], moves: [{ name: '碰', type: 'atk' }], die: '小木偶散了架。' }, text: '拍了拍手。' },
+      ],
+      intro: '（试招）', win: '（试招）木偶散成一地木屑。',
+    };
+    topUp();
+    const rDummy = await battle('__testdummy');
+    assert(rDummy === 'win', '战斗深度实战：带唤援的遭遇战至全胜（援军一并清点）');
+    delete ENEMIES.__testdummy;
+    C = null; mode = 'explore';
+
     // 升级强化池：六选一（新增鹰眼 / 硬骨）
     applyBoon('crit');
     assert(S.boons.crit === 0.05, '强化·鹰眼：会心一击率 +5%');
