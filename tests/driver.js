@@ -105,6 +105,8 @@ globalThis.topUp = function () {
     const dexHit = Object.entries(dexAfterNight).find(([id, d]) => d.seen > 0);
     assert(!!dexHit && dexHit[1].killed === 1, '见闻录：夜袭的敌人已收录（遇见≥1 · 击杀 1，初遇地随行记下）');
     assert(!!ENEMIES[dexHit[0]].lore, '见闻录：收录条目带行旅见闻注');
+    // 技能熟练度：战斗里出的每一剑都计入册子
+    assert(skillUses('strike') >= 1, '技能熟练度：夜袭的挥剑已计入使用次数（10 次进贰式）');
 
     // 店主告别节拍
     await move('inn_hall');
@@ -1633,6 +1635,44 @@ globalThis.topUp = function () {
     startNewGame('完璧者', { inherit: true });
     assert(!S.echo && S.items.miner_lamp === 1 && S.equip.accessory === 'miner_lamp', '全收集奖励：先代旅者的风灯开局即戴（平稳周目无侵蚀，黑处藏的东西从头看得见）');
     localStorage.setItem(ENDINGS_KEY, prevEnd);
+
+    // —— 锻造：佟叔的锤子（武器/防具三锤制）——
+    console.log('\n—— 锻造 · 熟练度 · 新技 ——');
+    S.gold = 200; S.items.leather_armor = 1;
+    equipItem('leather_armor');
+    const def0 = equipTotals().def;
+    forgeItem('leather_armor');
+    assert(S.forge.leather_armor === 1 && equipTotals().def === def0 + 1, '锻造：皮甲一锤入炉（受伤 -1 → -2，费用随底子入账）');
+    assert(equipDisplayName('leather_armor') === '旅人皮甲·壹', '锻造名号：行囊与面板缀「·壹」');
+    forgeItem('leather_armor');
+    forgeItem('leather_armor');
+    assert(forgeLevel('leather_armor') === 3 && equipTotals().def === def0 + 3, '锻造：三锤锤满（受伤 -4），再锤会被佟叔按住手');
+    forgeItem('leather_armor');
+    assert(forgeLevel('leather_armor') === 3, '锻造封顶：三锤之上铁就疲了，锤炼被拒');
+    // 熟练度：10 次进贰式（威力技）/消耗递减（辅助技），25 次进叁式
+    S.skillUse.heavy = 9;
+    trackSkill('heavy');
+    assert(skillStage('heavy') === 1 && skillDisplayName('heavy') === '强袭斩·贰式', '熟练度：第 10 次使用当场进「贰式」，名号缀「·贰式」');
+    assert(skillFlat('heavy') === 1, '熟练加成：贰式强袭斩伤害 +1（命中后追加）');
+    S.skillUse.taunt = 10;
+    assert(skillCost('taunt') === 2, '熟练减耗：辅助技「破胆吼」贰式斗气消耗 3 → 2');
+    S.skillUse.taunt = 25;
+    assert(skillCost('taunt') === 1 && skillStage('taunt') === 2, '熟练减耗：叁式「破胆吼」斗气消耗压到 1');
+    // 升级强化池：六选一（新增鹰眼 / 硬骨）
+    applyBoon('crit');
+    assert(S.boons.crit === 0.05, '强化·鹰眼：会心一击率 +5%');
+    applyBoon('tough');
+    assert(S.boons.def === 1, '强化·硬骨：受伤 -1');
+    // 新技「破晓斩」：Lv.8 解锁入栏；Lv.1 时在栏中以锁定标注示人
+    S.level = 8;
+    openSkills();
+    const skHtml8 = document.querySelector('#modal-content').innerHTML;
+    assert(skHtml8.includes('破晓斩') && !skHtml8.includes('Lv.8 解锁'), '新技「破晓斩」：Lv.8 解锁入栏（锁定标注消失，蓄力的晨光重斩）');
+    S.level = 1;
+    openSkills();
+    const skHtml1 = document.querySelector('#modal-content').innerHTML;
+    assert(skHtml1.includes('破晓斩') && skHtml1.includes('Lv.8 解锁'), '新技门槛：Lv.1 时「破晓斩」在栏中以「Lv.8 解锁」示人');
+    S.level = 1;
 
     console.log('\n★ 冒烟测试全部通过：' + passed + ' 项断言 ✓');
     console.log('  最终状态：Lv.' + S.level + ' | 金币 ' + S.gold + ' | 声望 ' + S.rep + ' | 侵蚀 ' + S.corruption);

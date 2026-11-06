@@ -198,24 +198,25 @@ const ITEMS = {
  * cost 斗气消耗；reqFlag 需要的旗帜（同伴入队/获得符文后解锁）；by 出招者（有 by 的技能由同伴 AI 自动施展）
  * lv 需要主角达到的等级；all 全体攻击；weapon 是否享受武器攻击加成 */
 const SKILLS = {
-  strike:     { icon: '⚔', name: '挥剑',     cost: 0, kind: 'atk',  power: 1.0,  weapon: true, desc: '稳定的一击' },
-  heavy:      { icon: '💥', name: '强袭斩',   cost: 4, kind: 'atk',  power: 1.9,  weapon: true, desc: '全力一击，约1.9倍伤害' },
-  whirlslash: { icon: '🌀', name: '回旋斩',   cost: 5, kind: 'atk',  power: 0.75, weapon: true, all: true, lv: 4, desc: '横扫全场敌人（Lv.4 解锁）' },
+  strike:     { icon: '⚔', name: '挥剑',     cost: 0, kind: 'atk',  power: 1.0,  weapon: true, grow: [1, 2], desc: '稳定的一击' },
+  heavy:      { icon: '💥', name: '强袭斩',   cost: 4, kind: 'atk',  power: 1.9,  weapon: true, grow: [1, 3], desc: '全力一击，约1.9倍伤害' },
+  whirlslash: { icon: '🌀', name: '回旋斩',   cost: 5, kind: 'atk',  power: 0.75, weapon: true, all: true, lv: 4, grow: [1, 2], desc: '横扫全场敌人（Lv.4 解锁）' },
+  dawnslash:  { icon: '🌅', name: '破晓斩',   cost: 7, kind: 'atk',  power: 2.6,  weapon: true, lv: 8, grow: [2, 5], desc: '蓄力迎着晨光劈下的一记重斩' },
   taunt:      { icon: '📢', name: '破胆吼',   cost: 3, kind: 'debuff', desc: '震慑全体敌人，其伤害-2，持续2回合' },
-  runeb:      { icon: '☀️', name: '符文之刃', cost: 6, kind: 'magic', power: 2.4, weapon: true, reqFlag: 'rune',   desc: '以晨曦符文附剑，圣光一击（无视护甲）' },
-  tideb:      { icon: '🌊', name: '潮汐之刃', cost: 8, kind: 'magic', power: 2.7, weapon: true, reqFlag: 'rune3',  desc: '以海洋之印附剑，怒潮一击（无视护甲）' },
-  harvestwave:{ icon: '🌾', name: '穗浪千重', cost: 8, kind: 'magic', power: 1.5, weapon: true, all: true, reqFlag: 'rune4', desc: '金色的麦浪横扫全场（无视护甲）' },
-  warhorn:    { icon: '📯', name: '战号之锋', cost: 10, kind: 'magic', power: 3.2, weapon: true, reqFlag: 'rune5', desc: '以战争之印附剑，万军莫当的一击（无视护甲）' },
-  knell:      { icon: '🔔', name: '暮钟长鸣', cost: 10, kind: 'magic', power: 1.7, weapon: true, all: true, reqFlag: 'rune6', desc: '暮钟的余音荡开，撼动全场（无视护甲）' },
-  starfire:   { icon: '✨', name: '星火弹',   cost: 4, kind: 'magic', power: 1.5, reqFlag: 'aria',   by: '艾莉娅', desc: '星辉魔法，无视护甲' },
-  starshield: { icon: '🛡', name: '星辉庇护', cost: 4, kind: 'guard', heal: 2,     reqFlag: 'aria',   by: '艾莉娅', desc: '星辉结界护住全队，受伤大减、回复2点并驱散毒素' },
-  starheal:   { icon: '💚', name: '治愈星雨', cost: 6, kind: 'heal', heal: 14,     reqFlag: 'aria',   by: '艾莉娅', desc: '治愈术，回复14点生命' },
-  whirl:      { icon: '🪓', name: '旋风斧',   cost: 4, kind: 'atk',  power: 1.7, reqFlag: 'thorne', by: '索恩', desc: '巨斧横扫，约1.7倍伤害' },
+  runeb:      { icon: '☀️', name: '符文之刃', cost: 6, kind: 'magic', power: 2.4, weapon: true, reqFlag: 'rune',   grow: [2, 4], desc: '以晨曦符文附剑，圣光一击（无视护甲）' },
+  tideb:      { icon: '🌊', name: '潮汐之刃', cost: 8, kind: 'magic', power: 2.7, weapon: true, reqFlag: 'rune3',  grow: [2, 5], desc: '以海洋之印附剑，怒潮一击（无视护甲）' },
+  harvestwave:{ icon: '🌾', name: '穗浪千重', cost: 8, kind: 'magic', power: 1.5, weapon: true, all: true, reqFlag: 'rune4', grow: [2, 3], desc: '金色的麦浪横扫全场（无视护甲）' },
+  warhorn:    { icon: '📯', name: '战号之锋', cost: 10, kind: 'magic', power: 3.2, weapon: true, reqFlag: 'rune5', grow: [3, 6], desc: '以战争之印附剑，万军莫当的一击（无视护甲）' },
+  knell:      { icon: '🔔', name: '暮钟长鸣', cost: 10, kind: 'magic', power: 1.7, weapon: true, all: true, reqFlag: 'rune6', grow: [2, 4], desc: '暮钟的余音荡开，撼动全场（无视护甲）' },
+  starfire:   { icon: '✨', name: '星火弹',   cost: 4, kind: 'magic', power: 1.5, reqFlag: 'aria',   by: '艾莉娅', grow: [1, 3], desc: '星辉魔法，无视护甲' },
+  starshield: { icon: '🛡', name: '星辉庇护', cost: 4, kind: 'guard', heal: 2,     reqFlag: 'aria',   by: '艾莉娅', grow: [1, 2], desc: '星辉结界护住全队，受伤大减、回复2点并驱散毒素' },
+  starheal:   { icon: '💚', name: '治愈星雨', cost: 6, kind: 'heal', heal: 14,     reqFlag: 'aria',   by: '艾莉娅', grow: [3, 6], desc: '治愈术，回复14点生命' },
+  whirl:      { icon: '🪓', name: '旋风斧',   cost: 4, kind: 'atk',  power: 1.7, reqFlag: 'thorne', by: '索恩', grow: [1, 3], desc: '巨斧横扫，约1.7倍伤害' },
   ironwall:   { icon: '🛡', name: '铁壁',     cost: 3, kind: 'guard',              reqFlag: 'thorne', by: '索恩', desc: '巨盾格挡，全队本次受伤大减' },
   warcry:     { icon: '🔥', name: '战吼',     cost: 3, kind: 'buff',               reqFlag: 'thorne', by: '索恩', desc: '鼓舞士气，我方伤害+2，持续2回合' },
-  harpoon:    { icon: '🔱', name: '迅叉连刺', cost: 3, kind: 'atk',  power: 1.6, reqFlag: 'kaya',   by: '卡雅', desc: '鱼叉三连的迅捷突刺' },
-  whalelash:  { icon: '🐋', name: '鲸涛斩',   cost: 6, kind: 'atk',  power: 2.1, reqFlag: 'kaya',   by: '卡雅', desc: '仿照鲸尾拍浪的一记重叉' },
-  tidecircle: { icon: '🌀', name: '潮环回斩', cost: 6, kind: 'atk',  power: 1.15, all: true, reqFlag: 'kaya', by: '卡雅', desc: '绕敌一圈，叉影成环（全体攻击）' },
+  harpoon:    { icon: '🔱', name: '迅叉连刺', cost: 3, kind: 'atk',  power: 1.6, reqFlag: 'kaya',   by: '卡雅', grow: [1, 2], desc: '鱼叉三连的迅捷突刺' },
+  whalelash:  { icon: '🐋', name: '鲸涛斩',   cost: 6, kind: 'atk',  power: 2.1, reqFlag: 'kaya',   by: '卡雅', grow: [2, 4], desc: '仿照鲸尾拍浪的一记重叉' },
+  tidecircle: { icon: '🌀', name: '潮环回斩', cost: 6, kind: 'atk',  power: 1.15, all: true, reqFlag: 'kaya', grow: [1, 2], desc: '绕敌一圈，叉影成环（全体攻击）' },
 };
 
 /* ---------------- 敌人（遭遇制） ----------------
@@ -3046,6 +3047,17 @@ const WORLD = {
           '你在条凳上坐下，把湿透的披风摊在炉边的木架上。炭火的热气一层层渗进骨头缝，连日赶路的酸乏都松了。（生命 +4）',
           '佟叔头也不抬：「火不收钱。往后路过，炉子总给你留着。」',
         ]);
+      } },
+      { text: '⚒ 请佟叔锤炼装备（锻造台）', run: async () => {
+        if (!S.flags.forgeMet) {
+          setFlag('forgeMet');
+          await say([
+            '你把行囊里的铁器一件件摆上砧台。佟叔拿起你的剑，对着炉火眯起一只眼，拇指刮了刮刃口。',
+            '「底子不坏，火候欠着。」他把剑递还给你，「我给你回炉再锤一锤——武器锤一回锋利一分，甲锤一回吃得下更多的打。一件顶多锤三回，再多，铁就疲了。」',
+            '「丑话说在前头：锤子不赊账。」',
+          ]);
+        }
+        openForge();
       } },
     ],
   },

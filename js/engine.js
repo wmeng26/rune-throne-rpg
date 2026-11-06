@@ -80,7 +80,9 @@ function defaultState() {
     items: {}, flags: {}, events: {}, sideQuests: {},
     equip: { weapon: null, armor: null, accessory: null },
     team: {},                                  // 同伴战斗单位：{ aria:{hp,sp}, thorne:{hp,sp} }
-    boons: { vit: 0, spi: 0, atk: 0, partyHp: 0, partySp: 0 },  // 升级自选强化累计
+    boons: { vit: 0, spi: 0, atk: 0, partyHp: 0, partySp: 0, crit: 0, def: 0 },  // 升级自选强化累计
+    skillUse: {},                              // 技能熟练度：各技能使用次数（初式→贰式→叁式）
+    forge: {},                                 // 锻造：各武器/防具锤炼等级（+1~+3，佟叔的锤子）
     stance: 'balanced',                        // 同伴态势：balanced | aggressive | guard
     loc: null, prevLoc: null,
     checkpoint: null, snap: null,
@@ -273,8 +275,75 @@ function equipTotals() {
   for (const slot of ['weapon', 'armor', 'accessory']) {
     const it = S.equip[slot] && ITEMS[S.equip[slot]];
     if (it) { t.atk += it.atk || 0; t.def += it.def || 0; t.maxHp += it.maxHp || 0; t.spMax += it.spMax || 0; t.crit += it.crit || 0; }
+    if ((slot === 'weapon' || slot === 'armor') && S.equip[slot]) t[slot === 'weapon' ? 'atk' : 'def'] += forgeLevel(S.equip[slot]);
   }
   return t;
+}
+
+/* ================= 锻造（佟叔的锤子） =================
+ * 武器与防具可锤炼三级：每级武器攻击 +1 / 防具受伤 -1。
+ * 费用随底子（基础攻击/减伤）与锤数上涨；顶到三锤，「铁就疲了」。 */
+function forgeLevel(id) { return (S.forge && S.forge[id]) || 0; }
+const FORGE_STAGES = ['壹', '贰', '叁'];
+function forgeCost(id) {
+  const it = ITEMS[id];
+  if (!it) return Infinity;
+  const base = 10 + ((it.atk || 0) + (it.def || 0)) * 6;
+  const mult = [0, 1, 1.8, 2.8][forgeLevel(id) + 1];
+  return Math.round(base * (mult || 1));
+}
+function equipDisplayName(id) {
+  const it = ITEMS[id];
+  if (!it) return '';
+  const lv = forgeLevel(id);
+  return lv ? `${it.name}·${FORGE_STAGES[lv - 1]}` : it.name;
+}
+function forgeableIds() {
+  const ids = new Set(Object.keys(S.items).filter(id => {
+    const it = ITEMS[id];
+    return it && it.kind === 'equip' && (it.slot === 'weapon' || it.slot === 'armor');
+  }));
+  if (S.equip) { if (S.equip.weapon) ids.add(S.equip.weapon); if (S.equip.armor) ids.add(S.equip.armor); }
+  return [...ids];
+}
+function forgeItem(id) {
+  const it = ITEMS[id];
+  if (!it || it.kind !== 'equip') return;
+  const lv = forgeLevel(id);
+  if (lv >= 3) { showToast('已经锤到三锤了——再锤，铁就疲了', true); return; }
+  const cost = forgeCost(id);
+  if (S.gold < cost) { showToast(`金币不够——佟叔的锤子不赊账（还差 ${cost - S.gold} 枚）`, true); return; }
+  S.gold -= cost;
+  S.forge = S.forge || {};
+  S.forge[id] = lv + 1;
+  const bonusText = it.slot === 'weapon' ? `攻击 +${(it.atk || 0) + 1}` : `受伤 -${(it.def || 0) + 1}`;
+  logLine(`【锻造】佟叔抡锤三下，火星四溅——${it.name} 淬成 ${equipDisplayName(id)}（${bonusText}）。`, 'sys');
+  showToast(`${equipDisplayName(id)} 锤炼完成（${bonusText}）`);
+  updateHUD(); updateSidebar();
+  openForge();
+}
+function openForge() {
+  const ids = forgeableIds();
+  let rows = '';
+  if (!ids.length) rows = '<div class="inv-empty">砧台上空空——武器和防具才能上锤，饰品佟叔不碰。</div>';
+  for (const id of ids) {
+    const it = ITEMS[id], lv = forgeLevel(id);
+    const maxed = lv >= 3;
+    const cost = maxed ? 0 : forgeCost(id);
+    const attr = it.slot === 'weapon'
+      ? `攻击 +${it.atk || 0}${lv ? ' → ' + ((it.atk || 0) + lv + (maxed ? 0 : 1)) : ''}`
+      : `受伤 -${it.def || 0}${lv ? ' → ' + ((it.def || 0) + lv + (maxed ? 0 : 1)) : ''}`;
+    rows += `<div class="forge-row"><span class="ic">${it.icon}</span><div class="fx-info"><div class="nm">${equipDisplayName(id)}${maxed ? ' <span class="tag">已锤三锤</span>' : ''}<small>${attr}${it.slot === 'weapon' ? '（武器）' : '（防具）'}</small></div></div>${maxed
+      ? '<span class="fx-done">锤满</span>'
+      : `<button class="use" data-forge="${id}" ${S.gold < cost ? 'disabled' : ''}>锤炼（💰${cost}）</button>`}</div>`;
+  }
+  openModal(`<h2 class="lore-title">⚒ 佟叔的锻造台</h2>
+    <p class="panel-note">「武器锤一回锋利一分，甲锤一回吃得下更多的打。一件顶多锤三回——再多，铁就疲了。锤子不赊账。」</p>
+    <div class="forge-list">${rows}</div>`,
+    [{ text: '收起家伙', primary: true }]);
+  $('#modal-content').querySelectorAll('[data-forge]').forEach(btn => {
+    btn.addEventListener('click', () => { forgeItem(btn.dataset.forge); });
+  });
 }
 
 function equipItem(id) {
@@ -326,10 +395,12 @@ const BOONS = [
   { id: 'vit',   icon: '🫀', text: '生命强化 · 生命上限 +6（并回复）' },
   { id: 'spi',   icon: '✦',  text: '斗气淬炼 · 斗气上限 +2' },
   { id: 'atk',   icon: '🗡', text: '剑锋磨砺 · 攻击 +1' },
+  { id: 'crit',  icon: '👁', text: '鹰眼 · 会心一击率 +5%' },
+  { id: 'tough', icon: '🦴', text: '硬骨 · 受伤 -1' },
   { id: 'party', icon: '🤝', text: '同袍协力 · 同伴生命上限 +3、斗气上限 +1' },
 ];
 function applyBoon(id) {
-  if (!S.boons) S.boons = { vit: 0, spi: 0, atk: 0, partyHp: 0, partySp: 0 };
+  if (!S.boons) S.boons = { vit: 0, spi: 0, atk: 0, partyHp: 0, partySp: 0, crit: 0, def: 0 };
   ensureTeam();
   if (id === 'vit') {
     S.boons.vit++;
@@ -342,6 +413,12 @@ function applyBoon(id) {
   } else if (id === 'atk') {
     S.boons.atk++;
     logLine('【强化·剑锋】你的出手更加狠辣。（攻击 +1）', 'good');
+  } else if (id === 'crit') {
+    S.boons.crit = (S.boons.crit || 0) + 0.05;
+    logLine('【强化·鹰眼】你开始看清敌人出手前的破绽。（会心 +5%）', 'good');
+  } else if (id === 'tough') {
+    S.boons.def = (S.boons.def || 0) + 1;
+    logLine('【强化·硬骨】旧伤磨出了老茧，寻常刀剑啃不动了。（受伤 -1）', 'good');
   } else {
     S.boons.partyHp += 3; S.boons.partySp += 1;
     for (const k of Object.keys(S.team)) S.team[k].hp = Math.min(allyMaxHp(k), S.team[k].hp + 3);
@@ -729,7 +806,7 @@ function openBag() {
     if (it.kind === 'use') useBtn = `<button class="use" data-use="${id}">使用</button>`;
     else if (it.kind === 'equip') useBtn = `<button class="use" data-equip="${id}">装备</button>`;
     else if (it.read || it.view) useBtn = `<button class="use" data-read="${id}">翻阅</button>`;
-    rows += `<div class="inv-item"><span class="ic">${it.icon}</span><span class="nm">${it.name}${S.items[id] > 1 ? ' ×' + S.items[id] : ''}${it.kind === 'equip' ? '<small>' + equipAttrText(it) + '</small>' : ''}<small>${it.desc}</small></span>${useBtn}</div>`;
+    rows += `<div class="inv-item"><span class="ic">${it.icon}</span><span class="nm">${it.kind === 'equip' ? equipDisplayName(id) : it.name}${S.items[id] > 1 ? ' ×' + S.items[id] : ''}${it.kind === 'equip' ? '<small>' + equipAttrText(it) + '</small>' : ''}<small>${it.desc}</small></span>${useBtn}</div>`;
   }
   openModal(`<h2 class="lore-title">🎒 行囊</h2><div class="inv-list">${rows}</div>`, [{ text: '合上行囊', primary: true }]);
   $('#modal-content').querySelectorAll('[data-equip]').forEach(btn => {
@@ -767,18 +844,19 @@ function openSkills() {
       any = true;
       const locked = sk.lv && S.level < sk.lv;
       const tag = locked ? `<span class="tag">Lv.${sk.lv} 解锁</span>`
-        : auto ? '<span class="tag">同伴自动施展</span>'
-        : '<span class="tag">战斗技</span>';
-      html += `<div class="inv-item"><span class="ic">${sk.icon}</span><span class="nm">${sk.name}${sk.by ? ' · ' + sk.by : ''}<small>${sk.desc}${sk.cost ? '（斗气 ' + sk.cost + '）' : '（无消耗）'}</small></span>${tag}</div>`;
+        : `<span class="tag">${auto ? '同伴自动施展 · ' : ''}${skillProgressTag(id)}</span>`;
+      html += `<div class="inv-item"><span class="ic">${sk.icon}</span><span class="nm">${sk.name}${sk.by ? ' · ' + sk.by : ''}<small>${sk.desc}${sk.cost ? '（斗气 ' + skillCost(id) + '）' : '（无消耗）'}</small></span>${tag}</div>
+      `;
     }
     return any ? html : '';
   };
   openModal(`<h2 class="lore-title">⚔ 技能栏</h2>
-    ${group('主角 · ' + S.name, ['strike', 'heavy', 'whirlslash', 'taunt', 'runeb', 'tideb', 'harvestwave', 'warhorn', 'knell'])}
-    ${group('艾莉娅 · 星语', ['starfire', 'starshield', 'starheal'], true)}
-    ${group('索恩 · 铁须', ['whirl', 'ironwall', 'warcry'], true)}
+    ${group('主角 · ' + S.name, ['strike', 'heavy', 'whirlslash', 'dawnslash', 'taunt', 'runeb', 'tideb', 'harvestwave', 'warhorn', 'knell'])}
+    ${group('艾莉娅·星语', ['starfire', 'starshield', 'starheal'], true)}
+    ${group('索恩·铁须', ['whirl', 'ironwall', 'warcry'], true)}
     ${group('卡雅', ['harpoon', 'whalelash', 'tidecircle'], true)}
-    <p class="panel-note">战斗中，主角技能会出现在指令栏；同伴是独立战斗单位，按「态势」（均衡 / 强攻 / 守护）自动施展各自的技能，可在战斗指令栏一键切换。主角的「防御」可以硬接敌人预告的重击。斗气每回合恢复：主角 +2，同伴 +1。</p>`,
+    <p class="panel-note">战斗中，主角技能会出现在指令栏；同伴是独立战斗单位，按「态势」（均衡 / 强攻 / 守护）自动施展各自的技能，可在战斗指令栏一键切换。主角的「防御」可以硬接敌人预告的重击。斗气每回合恢复：主角 +2，同伴 +1。</p>
+    <p class="panel-note">✦ <b>熟练度</b>——每个技能越用越强：10 次进「贰式」（伤害/回复技威力成长，辅助技斗气消耗 -1），25 次「叁式」（再进一步）。主角与同伴通用，进阶当场会在日志里宣告。</p>`,
     [{ text: '合上', primary: true }]);
 }
 
@@ -801,7 +879,9 @@ function openChar() {
   const slotRow = sl => {
     const id = S.equip && S.equip[sl];
     const it = id && ITEMS[id];
-    return `<div class="stat-row"><span>${SLOT_NAME[sl]}</span><b>${it ? it.icon + ' ' + it.name + ' ' + equipAttrText(it) + ' <button class="use" data-unequip="' + sl + '">卸下</button>' : '（空）'}</b></div>`;
+    if (!it) return `<div class="stat-row"><span>${SLOT_NAME[sl]}</span><b>（空）</b></div>`;
+    const fg = forgeLevel(id);
+    return `<div class="stat-row"><span>${SLOT_NAME[sl]}</span><b>${it.icon} ${equipDisplayName(id)} ${equipAttrText(it)}${fg ? ` <span class="tag">⚒ 已锤${FORGE_STAGES[fg - 1]}</span>` : ''} <button class="use" data-unequip="${sl}">卸下</button></b></div>`;
   };
   const allyRows = PARTY_IDS.filter(id => S.flags[id] && S.team[id]).map(id => {
     const t = S.team[id];
@@ -814,7 +894,7 @@ function openChar() {
       <div class="stat-row"><span>生命</span><b>${S.hp} / ${S.maxHp}</b></div>
       <div class="stat-row"><span>斗气</span><b>${S.sp} / ${S.spMax}</b></div>
       <div class="stat-row"><span>攻击</span><b>${atkLo}~${atkHi}（基础 +武器${eq.atk} +强化${b.atk || 0} +侵蚀${S.corruption}）</b></div>
-      <div class="stat-row"><span>护甲</span><b>受伤 -${eq.def}${eq.crit ? ' · 会心 +' + Math.round(eq.crit * 100) + '%' : ''}</b></div>
+      <div class="stat-row"><span>护甲</span><b>受伤 -${eq.def + (b.def || 0)}${(eq.crit + (b.crit || 0)) > 0 ? ' · 会心 +' + Math.round((eq.crit + (b.crit || 0)) * 100) + '%' : ''}</b></div>
       <div class="stat-row"><span>金币</span><b>${S.gold}</b></div>
       <div class="stat-row"><span>声望</span><b>${S.rep}</b></div>
       <div class="stat-row"><span>侵蚀</span><b>${S.corruption}${S.corruption > 0 ? '（攻击 +' + S.corruption + '，每战开始啃噬等量生命）' : ''}</b></div>
@@ -881,7 +961,7 @@ function hitEnemy(u, dmg, opt = {}) {
   }
   let d = Math.max(1, Math.round(dmg));
   let crit = false;
-  if (kind === 'atk' && Math.random() < 0.12 + equipTotals().crit) { crit = true; d = Math.round(d * 1.8); }
+  if (kind === 'atk' && Math.random() < 0.12 + equipTotals().crit + ((S.boons && S.boons.crit) || 0)) { crit = true; d = Math.round(d * 1.8); }
   if (kind === 'atk' && u.def) d = Math.max(1, d - u.def);
   if (C.atkUp) d += 2;
   if (u.shield > 0 && d > 0) {
@@ -919,7 +999,7 @@ function worstWounded() {
 function hitPlayer(raw, u, m) {
   let d = Math.max(1, Math.round(raw));
   if (C.enemyWeak) d = Math.max(1, d - 2);
-  d = Math.max(1, d - equipTotals().def);
+  d = Math.max(1, d - equipTotals().def - ((S.boons && S.boons.def) || 0));
   if (C.guard) d = Math.max(1, Math.round(d * 0.35));
   const tag = C.guard ? '，护盾挡下大半' : '';
   if (m && m.type === 'heavy') logLine(`${u.name}${m.text || `使出【${m.name}】`}（${d} 点伤害${tag}）`, 'hurt');
@@ -980,13 +1060,14 @@ function checkRage() {
 async function playerPhase() {
   for (;;) {
     const acts = [];
-    for (const sk of Object.values(SKILLS)) {
+    for (const [skId, sk] of Object.entries(SKILLS)) {
       if (sk.by) continue;                                  // 同伴技能由 AI 施展
       if (sk.reqFlag && !S.flags[sk.reqFlag]) continue;
       if (sk.lv && S.level < sk.lv) continue;
+      const cost = skillCost(skId);
       acts.push({
-        text: `${sk.icon} ${sk.name}${sk.cost ? '（✦' + sk.cost + '）' : ''}${sk.all ? '（全体）' : ''}`,
-        req: () => S.sp >= sk.cost, lock: '斗气不足',
+        text: `${sk.icon} ${skillDisplayName(skId)}${cost ? '（✦' + cost + '）' : ''}${sk.all ? '（全体）' : ''}`,
+        req: () => S.sp >= cost, lock: '斗气不足',
         run: async () => {
           let target = null;
           if (!sk.all && (sk.kind === 'atk' || sk.kind === 'magic')) {
@@ -999,7 +1080,7 @@ async function playerPhase() {
               target = living[ti] || living[0];
             } else target = living[0];
           }
-          doSkill(sk, target);
+          doSkill(skId, target);
         },
       });
     }
@@ -1038,43 +1119,97 @@ async function playerPhase() {
   }
 }
 
-function doSkill(sk, target) {
-  S.sp -= sk.cost;
+function doSkill(skId, target) {
+  const sk = SKILLS[skId];
+  S.sp -= skillCost(skId);
+  trackSkill(skId);
+  const sname = skillDisplayName(skId);
   if (sk.kind === 'atk' || sk.kind === 'magic') {
     const targets = sk.all ? livingEnemies() : [target || weakestEnemy()].filter(Boolean);
-    for (const u of targets) hitEnemy(u, playerAtkBase() * (sk.power || 1), { kind: sk.kind, skill: sk.name });
+    for (const u of targets) hitEnemy(u, playerAtkBase() * (sk.power || 1) + skillFlat(skId), { kind: sk.kind, skill: sname });
   } else if (sk.kind === 'guard') {
     C.guard = true;
     logLine('你摆出防御架势，稳稳守住阵脚。（本次受伤大减）', 'good');
   } else if (sk.kind === 'heal') {
-    healUnit(target || worstWounded(), sk.heal || 10, S.name, sk.name);
+    healUnit(target || worstWounded(), (sk.heal || 10) + skillFlat(skId), S.name, sname);
   } else if (sk.kind === 'debuff') {
     C.enemyWeak = 2;
-    logLine(`你发出【${sk.name}】！敌众的攻势明显畏缩。（全体敌人伤害 -2，持续2回合）`, 'good');
+    logLine(`你发出【${sname}】！敌众的攻势明显畏缩。（全体敌人伤害 -2，持续2回合）`, 'good');
   } else if (sk.kind === 'buff') {
     C.atkUp = 3;
-    logLine(`你发出【${sk.name}】！众人士气大振。（我方伤害 +2，持续2回合）`, 'good');
+    logLine(`你发出【${sname}】！众人士气大振。（我方伤害 +2，持续2回合）`, 'good');
   }
   updateHUD(); renderCombat();
 }
 
 /* ---------- 同伴回合（态势 AI） ---------- */
+/* ================= 技能熟练度 =================
+ * 每个技能记使用次数：初式 → 贰式（10 次）→ 叁式（25 次）。
+ * 伤害/治疗技：威力成长（SKILLS.grow = [贰式加成, 叁式加成]，命中后追加）；
+ * 辅助技（增益/减益/纯护盾）：进阶减斗气消耗，越练越省。主角与同伴通用。 */
+const STAGE_NAMES = ['初式', '贰式', '叁式'];
+function skillUses(id) { return (S.skillUse && S.skillUse[id]) || 0; }
+function skillStage(id) { const n = skillUses(id); return n >= 25 ? 2 : n >= 10 ? 1 : 0; }
+function skillCost(id) {
+  const sk = SKILLS[id];
+  if (!sk) return 0;
+  return sk.grow ? sk.cost : Math.max(1, sk.cost - skillStage(id));
+}
+function skillFlat(id) {   // 伤害/治疗技的熟练加成（grow=[贰式,叁式]；初式为 0）
+  const sk = SKILLS[id];
+  if (!sk || !sk.grow) return 0;
+  return sk.grow[skillStage(id) - 1] || 0;
+}
+function skillStageName(id) { return STAGE_NAMES[skillStage(id)]; }
+function skillDisplayName(id) {
+  const sk = SKILLS[id];
+  if (!sk) return '';
+  const st = skillStage(id);
+  return st ? `${sk.name}·${STAGE_NAMES[st]}` : sk.name;
+}
+function trackSkill(id) {
+  if (!SKILLS[id]) return;
+  S.skillUse = S.skillUse || {};
+  const before = skillStage(id);
+  S.skillUse[id] = skillUses(id) + 1;
+  const after = skillStage(id);
+  if (after > before) {
+    const sk = SKILLS[id];
+    const eff = sk.grow
+      ? (sk.kind === 'heal' || sk.heal ? `回复 +${sk.grow[after - 1]}` : `伤害 +${sk.grow[after - 1]}`)
+      : `斗气消耗 -${after}`;
+    logLine(`✦ 【${sk.name}】练至${STAGE_NAMES[after]}——这一手越练越稳（${eff}）。`, 'sys');
+    showToast(`${sk.name} 精进 → ${STAGE_NAMES[after]}`);
+  }
+}
+/* 技能栏的熟练标注：未进阶显示进度，进阶后显示效果 */
+function skillProgressTag(id) {
+  const sk = SKILLS[id];
+  if (!sk) return '';
+  const st = skillStage(id), n = skillUses(id);
+  if (st === 0) return `✦ 熟练 ${n}/10 次`;
+  if (sk.grow) return `✦ ${STAGE_NAMES[st]}（${sk.kind === 'heal' || sk.heal ? '回复' : '伤害'} +${sk.grow[st - 1]}）`;
+  return `✦ ${STAGE_NAMES[st]}（耗 ✦-${st}）`;
+}
+
 function allyCast(id, skillId, target) {
   const t = S.team[id], sk = SKILLS[skillId];
-  t.sp -= sk.cost;
+  t.sp -= skillCost(skillId);
+  trackSkill(skillId);
   const actor = ALLY_DEF[id].short;
+  const sname = skillDisplayName(skillId);
   if (sk.kind === 'atk' || sk.kind === 'magic') {
-    hitEnemy(target || weakestEnemy(), allyAtkBase(id) * (sk.power || 1), { kind: sk.kind, skill: sk.name, actor });
+    hitEnemy(target || weakestEnemy(), allyAtkBase(id) * (sk.power || 1) + skillFlat(skillId), { kind: sk.kind, skill: sname, actor });
   } else if (sk.kind === 'guard') {
     C.guard = true;
     if (C.poison) { C.poison = null; logLine('星辉净化了毒素！', 'good'); }
-    if (sk.heal) { const u = worstWounded(); if (u) healUnit(u, sk.heal, actor, sk.name); }
-    logLine(`${actor}展开【${sk.name}】，结界护住全队！（本次受伤大减）`, 'good');
+    if (sk.heal) { const u = worstWounded(); if (u) healUnit(u, sk.heal + skillFlat(skillId), actor, sname); }
+    logLine(`${actor}展开【${sname}】，结界护住全队！（本次受伤大减）`, 'good');
   } else if (sk.kind === 'heal') {
-    healUnit(worstWounded() || { id: 'player', name: S.name }, sk.heal || 12, actor, sk.name);
+    healUnit(worstWounded() || { id: 'player', name: S.name }, (sk.heal || 12) + skillFlat(skillId), actor, sname);
   } else if (sk.kind === 'buff') {
     C.atkUp = 3;
-    logLine(`${actor}发出【${sk.name}】！众人士气大振。（我方伤害 +2，持续2回合）`, 'good');
+    logLine(`${actor}发出【${sname}】！众人士气大振。（我方伤害 +2，持续2回合）`, 'good');
   }
   renderCombat();
 }
@@ -1084,23 +1219,23 @@ function allyAct(id, t) {
   const selfRatio = t.hp / allyMaxHp(id);
   const defensive = selfRatio < 0.35 && S.stance !== 'aggressive';   // 自保：残血转防御，不当靶子硬拼
   if (id === 'kaya') {
-    if (livingEnemies().length > 1 && t.sp >= SKILLS.tidecircle.cost) return allyCast(id, 'tidecircle');
-    if (S.stance !== 'guard' && !defensive && t.sp >= SKILLS.whalelash.cost) return allyCast(id, 'whalelash');
-    if (t.sp >= SKILLS.harpoon.cost) return allyCast(id, 'harpoon');
+    if (livingEnemies().length > 1 && t.sp >= skillCost('tidecircle')) return allyCast(id, 'tidecircle');
+    if (S.stance !== 'guard' && !defensive && t.sp >= skillCost('whalelash')) return allyCast(id, 'whalelash');
+    if (t.sp >= skillCost('harpoon')) return allyCast(id, 'harpoon');
     hitEnemy(weakestEnemy(), allyAtkBase(id) * 0.8, { kind: 'atk', skill: '掷叉', actor: '卡雅' });
     return;
   }
   if (id === 'aria') {
     const w = worstWounded();
     const healAt = S.stance === 'aggressive' ? 0.3 : 0.45;
-    if (w && w.hp / w.max < healAt && t.sp >= SKILLS.starheal.cost) return allyCast(id, 'starheal', w);
-    if ((heavyComing || defensive) && t.sp >= SKILLS.starshield.cost) return allyCast(id, 'starshield');
-    if (t.sp >= SKILLS.starfire.cost) return allyCast(id, 'starfire');
+    if (w && w.hp / w.max < healAt && t.sp >= skillCost('starheal')) return allyCast(id, 'starheal', w);
+    if ((heavyComing || defensive) && t.sp >= skillCost('starshield')) return allyCast(id, 'starshield');
+    if (t.sp >= skillCost('starfire')) return allyCast(id, 'starfire');
     hitEnemy(weakestEnemy(), allyAtkBase(id) * 0.8, { kind: 'magic', skill: '星火微芒', actor: '艾莉娅' });
   } else {
-    if ((heavyComing || defensive) && S.stance !== 'aggressive' && t.sp >= SKILLS.ironwall.cost) return allyCast(id, 'ironwall');
-    if (!C.atkUp && S.stance !== 'guard' && t.sp >= SKILLS.warcry.cost) return allyCast(id, 'warcry');
-    if (t.sp >= SKILLS.whirl.cost) return allyCast(id, 'whirl');
+    if ((heavyComing || defensive) && S.stance !== 'aggressive' && t.sp >= skillCost('ironwall')) return allyCast(id, 'ironwall');
+    if (!C.atkUp && S.stance !== 'guard' && t.sp >= skillCost('warcry')) return allyCast(id, 'warcry');
+    if (t.sp >= skillCost('whirl')) return allyCast(id, 'whirl');
     hitEnemy(weakestEnemy(), allyAtkBase(id) * 0.8, { kind: 'atk', skill: '劈砍', actor: '索恩' });
   }
 }

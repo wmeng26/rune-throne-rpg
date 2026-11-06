@@ -10,9 +10,9 @@ const fs = require('fs');
 const path = require('path');
 
 const code = fs.readFileSync(path.join(__dirname, '../js/world.js'), 'utf8')
-  + ';globalThis.__W = { WORLD, ITEMS, ENEMIES, TRAVEL_EVENTS, DUNGEONS, DUNGEON_TASKS, SIDE_QUESTS, BOUNTIES, ENEMY_LORE };';
+  + ';globalThis.__W = { WORLD, ITEMS, ENEMIES, TRAVEL_EVENTS, DUNGEONS, DUNGEON_TASKS, SIDE_QUESTS, BOUNTIES, ENEMY_LORE, SKILLS };';
 (0, eval)(code.replace(/'use strict';/g, ''));
-const { WORLD, ITEMS, ENEMIES, TRAVEL_EVENTS, DUNGEONS, DUNGEON_TASKS, SIDE_QUESTS, BOUNTIES, ENEMY_LORE } = globalThis.__W;
+const { WORLD, ITEMS, ENEMIES, TRAVEL_EVENTS, DUNGEONS, DUNGEON_TASKS, SIDE_QUESTS, BOUNTIES, ENEMY_LORE, SKILLS } = globalThis.__W;
 
 const KNOWN_DIRS = ['n', 's', 'w', 'e', 'up', 'down', 'se', 'nw', 'sw', 'ne', 'enter'];
 const errs = [];
@@ -22,6 +22,14 @@ for (const [id, en] of Object.entries(ENEMIES)) {
   if (typeof en.lore !== 'string' || !en.lore.trim()) errs.push(`敌人缺见闻注: ${id} (${en.name})`);
 }
 if (ENEMY_LORE) for (const id of Object.keys(ENEMY_LORE)) if (!ENEMIES[id]) errs.push(`见闻注无主: ${id}`);
+
+/* 技能表：kind 白名单 / grow 熟练配置（二元数值数组，只配给伤害/治疗/护盾附带回复技）/ cost 非负 */
+for (const [id, sk] of Object.entries(SKILLS)) {
+  if (!['atk', 'magic', 'heal', 'guard', 'buff', 'debuff'].includes(sk.kind)) errs.push(`技能 kind 未知: ${id} (${sk.name})`);
+  if (typeof sk.cost !== 'number' || sk.cost < 0) errs.push(`技能 cost 异常: ${id}`);
+  if (sk.grow && (!Array.isArray(sk.grow) || sk.grow.length !== 2 || typeof sk.grow[0] !== 'number' || typeof sk.grow[1] !== 'number')) errs.push(`技能 grow 熟练配置异常: ${id} (${sk.name})`);
+  if (sk.grow && !['atk', 'magic', 'heal'].includes(sk.kind) && !sk.heal) errs.push(`技能 grow 只配给威力/回复技: ${id} (${sk.name})`);
+}
 
 for (const [id, loc] of Object.entries(WORLD)) {
   for (const [d, ex] of Object.entries(loc.exits || {})) {
