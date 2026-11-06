@@ -100,6 +100,11 @@ globalThis.topUp = function () {
     // 小节「子夜惊变」：夜袭（选项默认0：挥剑，必胜）
     await move('inn_room');
     assert(WORLD.inn_room.sub === '子夜惊变' && S.flags.cedricDead && S.items.shard, '小节「子夜惊变」：夜袭战胜，获得晨曦之痕');
+    // 行旅见闻录：遭遇即收录，击杀另计（跨周目收集，存 localStorage）
+    const dexAfterNight = getDex();
+    const dexHit = Object.entries(dexAfterNight).find(([id, d]) => d.seen > 0);
+    assert(!!dexHit && dexHit[1].killed === 1, '见闻录：夜袭的敌人已收录（遇见≥1 · 击杀 1，初遇地随行记下）');
+    assert(!!ENEMIES[dexHit[0]].lore, '见闻录：收录条目带行旅见闻注');
 
     // 店主告别节拍
     await move('inn_hall');
@@ -459,6 +464,13 @@ globalThis.topUp = function () {
     assert(S.flags.dgnw_camp && S.items.old_lantern === 1, '支线兑现：第 2 层掘客营地起获甃老三的行灯（营地首访另有赏格）');
     assert((S.items.relic_shard || 0) >= 5 && S.kills.well_devourer === 1, '副本产出：渊纹残片 ≥5 枚（战斗/宝箱/据点/镇守），击杀计数入册');
     assert(S.dgnBest && S.dgnBest.well_depths && S.dgnBest.well_depths.deepest === 3 && S.dgnBest.well_depths.boss, '本窟战绩：最好成绩入册（最深第 3 层 · 镇守已讨），下探开场即展示');
+    // 掘客挑战榜：打穿镇守的完整行程入榜——最少交锋回合与最少药耗双纪录
+    const bd = S.dgnBest.well_depths;
+    assert(typeof bd.rounds === 'number' && bd.rounds >= 1 && typeof bd.potions === 'number' && bd.potions === 0, '掘客挑战榜：打穿镇守的行程入榜（最快到底 ' + bd.rounds + ' 回合 · 最少药耗 ' + bd.potions + ' 瓶）');
+    openDungeonBoard();
+    const bdHtml = document.querySelector('#modal-content').innerHTML;
+    assert(bdHtml.includes('掘客挑战榜') && bdHtml.includes('井底 · 无回廊') && bdHtml.includes('最快'), '掘客挑战榜：全窟榜单弹窗可翻（各窟最深足迹与打穿镇的最好成绩）');
+    closeModal();
     // 随行窟图：此行布局逐层入册，结算随身携带；画图函数逐层输出标注
     const mapText = dungeonMapLines(DUNGEONS.well_depths, S.lastRun.plan, 3).join('\n');
     assert(S.lastRun.plan && Object.keys(S.lastRun.plan).length === 3 && Object.values(S.lastRun.plan).every(fl => fl.length >= 2), '副本窟图：此行布局逐层入册（三层的窟室齐录，镇守层含镇守位）');
@@ -1601,6 +1613,26 @@ globalThis.topUp = function () {
     const endHtml = document.querySelector('#modal-content').innerHTML;
     assert(endHtml.includes('已踏足 155 / 155 处'), '世界地图总览·终局：全境 155 处地点随主线与扩写尽数点亮（155 / 155）');
     closeModal();
+
+    // —— 承启新周目：通关印记解锁，结局收集化作铭记之资 ——
+    console.log('\n—— 承启新周目 ——');
+    assert(hasCleared(), '通关印记：终局之后，标题界面解锁「承启新周目」');
+    refreshTitle();   // 标题刷新：按钮显隐与收集徽记走 DOM 桩，只验不抛错
+    const nEnd0 = getEndings().length;
+    // 侵蚀回响 · 继承启程
+    startNewGame('回响者', { inherit: true, echo: true });
+    assert(S.echo === true && S.corruption === 1, '侵蚀回响：开局自带 1 点侵蚀——黑石从第一步就开始搏动');
+    assert(S.gold === 20 + 8 * nEnd0, '铭记之资：结局收集 ' + nEnd0 + ' 个化作启程金币（20 + 8×n）');
+    assert((S.items.potion_big || 0) === Math.floor(nEnd0 / 3), '铭记之资：大生命药水按收集数折算入囊');
+    assert(Object.keys(getDex()).length > 0, '见闻录跨周目：册子不随存档消散，旅途回响仍在');
+    const echoU = buildUnits(ENEMIES.wolves, { hpMult: 1.15, dmgAdd: 1 })[0];
+    assert(echoU.hp === Math.round(10 * 1.15) && echoU.dmg[0] === 3, '侵蚀回响：敌军加成成军（生命 +15%、攻击 +1；与狂化同乘叠加）');
+    // 全收集奖励：收满 15 个结局 → 开局即携先代旅者的风灯
+    const prevEnd = localStorage.getItem(ENDINGS_KEY);
+    localStorage.setItem(ENDINGS_KEY, JSON.stringify(ENDINGS.map(e => e.id)));
+    startNewGame('完璧者', { inherit: true });
+    assert(!S.echo && S.items.miner_lamp === 1 && S.equip.accessory === 'miner_lamp', '全收集奖励：先代旅者的风灯开局即戴（平稳周目无侵蚀，黑处藏的东西从头看得见）');
+    localStorage.setItem(ENDINGS_KEY, prevEnd);
 
     console.log('\n★ 冒烟测试全部通过：' + passed + ' 项断言 ✓');
     console.log('  最终状态：Lv.' + S.level + ' | 金币 ' + S.gold + ' | 声望 ' + S.rep + ' | 侵蚀 ' + S.corruption);

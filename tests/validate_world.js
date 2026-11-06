@@ -10,12 +10,18 @@ const fs = require('fs');
 const path = require('path');
 
 const code = fs.readFileSync(path.join(__dirname, '../js/world.js'), 'utf8')
-  + ';globalThis.__W = { WORLD, ITEMS, ENEMIES, TRAVEL_EVENTS, DUNGEONS, DUNGEON_TASKS, SIDE_QUESTS, BOUNTIES };';
+  + ';globalThis.__W = { WORLD, ITEMS, ENEMIES, TRAVEL_EVENTS, DUNGEONS, DUNGEON_TASKS, SIDE_QUESTS, BOUNTIES, ENEMY_LORE };';
 (0, eval)(code.replace(/'use strict';/g, ''));
-const { WORLD, ITEMS, ENEMIES, TRAVEL_EVENTS, DUNGEONS, DUNGEON_TASKS, SIDE_QUESTS, BOUNTIES } = globalThis.__W;
+const { WORLD, ITEMS, ENEMIES, TRAVEL_EVENTS, DUNGEONS, DUNGEON_TASKS, SIDE_QUESTS, BOUNTIES, ENEMY_LORE } = globalThis.__W;
 
 const KNOWN_DIRS = ['n', 's', 'w', 'e', 'up', 'down', 'se', 'nw', 'sw', 'ne', 'enter'];
 const errs = [];
+
+/* 行旅见闻录：每个敌人都要有一条见闻注（注入后 ENEMIES[id].lore 必在；注表不得张冠李戴） */
+for (const [id, en] of Object.entries(ENEMIES)) {
+  if (typeof en.lore !== 'string' || !en.lore.trim()) errs.push(`敌人缺见闻注: ${id} (${en.name})`);
+}
+if (ENEMY_LORE) for (const id of Object.keys(ENEMY_LORE)) if (!ENEMIES[id]) errs.push(`见闻注无主: ${id}`);
 
 for (const [id, loc] of Object.entries(WORLD)) {
   for (const [d, ex] of Object.entries(loc.exits || {})) {

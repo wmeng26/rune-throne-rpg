@@ -14,6 +14,8 @@
 
 const SAVE_KEY = 'rune_throne_rpg_v1';
 const ENDINGS_KEY = 'rune_throne_endings_v2';
+const DEX_KEY = 'rune_throne_dex_v1';       // 行旅见闻录（跨周目收集，同结局图鉴）
+const CLEAR_KEY = 'rune_throne_cleared_v1'; // 通关印记：解锁「承启新周目」
 const $ = s => document.querySelector(s);
 
 let S = null;          // 玩家状态（可序列化）
@@ -92,6 +94,7 @@ function defaultState() {
     doneDTasks: [],                            // 已完成的副本委托（不再刷新）
     dgnRuns: {},                               // 各秘窟下探次数（副本布局种子用）
     lastRun: null,                             // 最近一次下探结算 { dn, deepest, cleared, boss, day }
+    echo: false,                               // 侵蚀回响（高难度周目）：敌人更凶、赏格更厚，开局自带 1 点侵蚀
   };
 }
 function hasSave() { return !!localStorage.getItem(SAVE_KEY); }
@@ -102,6 +105,18 @@ function addEnding(id) {
   const list = getEndings();
   if (!list.includes(id)) { list.push(id); localStorage.setItem(ENDINGS_KEY, JSON.stringify(list)); return true; }
   return false;
+}
+
+/* ================= 行旅见闻录（怪物图鉴，跨周目收集） =================
+ * 首遇记一条「见闻」，击杀另计；存 localStorage，与结局收集一样不随存档消失。 */
+function getDex() { try { return JSON.parse(localStorage.getItem(DEX_KEY)) || {}; } catch (e) { return {}; } }
+function bumpDex(id, field) {
+  if (!ENEMIES[id]) return;
+  const dex = getDex();
+  const e = dex[id] = dex[id] || { seen: 0, killed: 0 };
+  e[field]++;
+  if (!e.where) e.where = (S && WORLD[S.loc] && WORLD[S.loc].name) || '';
+  localStorage.setItem(DEX_KEY, JSON.stringify(dex));
 }
 
 /* ================= 时间系统 =================
@@ -438,7 +453,7 @@ function choose(opts) {
 /* ================= HUD / 侧栏 ================= */
 function updateHUD() {
   if (!S) return;
-  $('#hud-name').textContent = `${S.name} · Lv.${S.level}`;
+  $('#hud-name').textContent = `${S.name} · Lv.${S.level}${S.echo ? ' 🌑' : ''}`;
   $('#hud-hp-bar').style.width = Math.max(0, (S.hp / S.maxHp) * 100) + '%';
   $('#hud-hp-text').textContent = `❤ ${S.hp}/${S.maxHp}`;
   $('#hud-sp').textContent = `✦ ${S.sp}/${S.spMax}`;
@@ -685,7 +700,9 @@ async function act(fn) {
 }
 
 /* ================= 面板 ================= */
-function openModal(html, buttons) {
+function openModal(html, buttons, boxCls) {
+  $('#modal-box').classList.remove('dex-box');
+  if (boxCls) $('#modal-box').classList.add(boxCls);
   $('#modal-content').innerHTML = html;
   const box = $('#modal-btns');
   box.innerHTML = '';
@@ -699,7 +716,7 @@ function openModal(html, buttons) {
   });
   $('#modal-root').classList.remove('hidden');
 }
-function closeModal() { $('#modal-root').classList.add('hidden'); }
+function closeModal() { $('#modal-root').classList.add('hidden'); $('#modal-box').classList.remove('dex-box'); }
 
 function openBag() {
   if (C) { showToast('战斗中请使用指令栏的药水', true); return; }
@@ -1168,10 +1185,13 @@ async function battle(enId, opts = {}) {
   const en = ENEMIES[enId];
   if (!en) { console.error('[缺失敌人]', enId); return 'win'; }
   ensureTeam();
-  /* 狂化（副本镇守者的余威）：首通之后再讨，镇守者更凶，胜后残片翻倍（结算见 dungeonRoom） */
-  const eliteMod = opts.elite ? { hpMult: 1.4, dmgAdd: 2, suffix: '·狂' } : null;
+  /* 狂化（副本镇守者的余威）：首通之后再讨，镇守者更凶，胜后残片翻倍（结算见 dungeonRoom）。
+   * 侵蚀回响（高难度周目）：敌人生命 +15%、攻击 +1，与狂化同乘叠加。 */
+  let mod = opts.elite ? { hpMult: 1.4, dmgAdd: 2, suffix: '·狂' } : null;
+  if (S.echo) mod = mod ? { hpMult: mod.hpMult * 1.15, dmgAdd: mod.dmgAdd + 1, suffix: mod.suffix } : { hpMult: 1.15, dmgAdd: 1 };
+  bumpDex(enId, 'seen');   // 见闻录：遭遇即收录（跨周目收集）
   C = {
-    en, units: buildUnits(en, eliteMod),
+    en, units: buildUnits(en, mod),
     elite: !!opts.elite,
     guard: false, enemyWeak: 0, atkUp: 0, enemyBuff: 0,
     poison: null, playerStun: false,
@@ -1195,6 +1215,7 @@ async function battle(enId, opts = {}) {
 
   let result = null;
   while (true) {
+    if (RUNCTX) RUNCTX.rounds++;   // 挑战榜：窟中交锋回合计数（速通「最快到底」的度量）
     // 意图宣告
     for (const u of C.units) if (u.hp > 0) u.next = pickMove(u);
     declareIntents();
@@ -1251,11 +1272,14 @@ async function battle(enId, opts = {}) {
     logLine('🎉 ' + (en.win || en.name + '倒下了！'), 'good');
     S.kills = S.kills || {};
     S.kills[enId] = (S.kills[enId] || 0) + 1;   // 讨伐委托计数
-    await gainExp(en.exp || 10);
+    bumpDex(enId, 'killed');                     // 见闻录：击杀另计
+    const payM = S.echo ? 1.25 : 1;              // 侵蚀回响：风险与回报并存，赏格加厚
+    await gainExp(Math.round((en.exp || 10) * payM));
     if (en.gold) {
-      S.gold += en.gold;
-      logLine(`你从${en.name}身上搜出 ${en.gold} 枚金币。`, 'sys');
-      showToast(`金币 +${en.gold}`);
+      const g = Math.round(en.gold * payM);
+      S.gold += g;
+      logLine(`你从${en.name}身上搜出 ${g} 枚金币。`, 'sys');
+      showToast(`金币 +${g}`);
     }
     // 特殊掉落（藏宝图等）：FAST 下必中，保证测试流程确定性
     if (en.drops) {
@@ -1301,6 +1325,7 @@ function doPotion(id = 'potion') {
   const t = ko || hurt[0];
   if (!t) { showToast('众人的状态都很好', true); return false; }
   take(id);
+  if (RUNCTX) RUNCTX.potions++;   // 挑战榜：窟中药耗计数（「最少药耗」的度量）
   const healed = Math.min(hv, t.max - t.hp);
   if (t.id === 'player') S.hp += healed;
   else S.team[t.id].hp += healed;
@@ -1377,6 +1402,7 @@ async function deathSeq(en) {
  * 窟室布局用「天数 + 下探次数」播种的确定性随机数——同一天重复下探
  * 同一座秘窟，分布一致；战利品随拿随结，每层落定自动存档。 */
 let DRNG = Math.random;   // 副本内部使用的种子随机数（出副本即还原）
+let RUNCTX = null;        // 当前下探行程（挑战榜计数用：交锋回合 / 药水消耗），出副本即还原
 
 function mulberry32(a) {
   return function () {
@@ -1547,7 +1573,8 @@ async function dungeonRoom(dn, run, room, startLoc) {
   return true;
 }
 
-/* 下探结算：登记次数与最近一程（含此行窟图），首通发重赏；本窟最好战绩取各维度历史最优 */
+/* 下探结算：登记次数与最近一程（含此行窟图），首通发重赏；本窟最好战绩取各维度历史最优。
+ * 挑战榜：打穿镇守的完整行程，另记「最快到底」（最少交锋回合）与「最少药耗」两项纪录。 */
 function dungeonSettle(dn, run, attempt) {
   S.dgnRuns[dn.id] = attempt;
   S.lastRun = { dn: dn.id, deepest: run.deepest, cleared: run.cleared, boss: run.boss, day: timeDay(), plan: run.plan };
@@ -1558,6 +1585,14 @@ function dungeonSettle(dn, run, attempt) {
     cleared: Math.max(best.cleared, run.cleared),
     boss: best.boss || run.boss,
   };
+  const boardParts = [];
+  if (run.boss) {   // 只有打穿镇守的完整行程入榜——半途而废的不算数
+    const b = S.dgnBest[dn.id];
+    const rNew = typeof b.rounds !== 'number' || run.rounds < b.rounds;
+    const pNew = typeof b.potions !== 'number' || run.potions < b.potions;
+    if (rNew) { b.rounds = run.rounds; boardParts.push('最快到底 ' + run.rounds + ' 回合'); }
+    if (pNew) { b.potions = run.potions; boardParts.push('最少药耗 ' + run.potions + ' 瓶'); }
+  }
   if (run.boss && !S.flags['dgn_' + dn.id]) {
     setFlag('dgn_' + dn.id);
     fx(dn.firstClear);
@@ -1565,7 +1600,24 @@ function dungeonSettle(dn, run, attempt) {
   }
   showToast('下探结算：最深处第 ' + run.deepest + ' 层' + (run.boss ? ' · 已讨镇守' : '') + (record ? '（新纪录）' : ''));
   if (record) logLine('✦ 本窟战绩更新：最深第 ' + S.dgnBest[dn.id].deepest + ' 层 · 单趟清剿 ' + S.dgnBest[dn.id].cleared + ' 室' + (S.dgnBest[dn.id].boss ? ' · 镇守已讨' : ''), 'sys');
+  if (boardParts.length) logLine('📋 挑战榜更新：' + dn.name + '——' + boardParts.join(' · '), 'sys');
   updateHUD(); updateSidebar();
+}
+
+/* 掘客挑战榜：全窟战绩一览——各窟最深足迹与打穿镇的最好成绩 */
+function openDungeonBoard() {
+  const rows = Object.values(DUNGEONS).map(dn => {
+    const b = (S.dgnBest || {})[dn.id];
+    const tag = dn.size === 'small' ? '野窟' : '正窟';
+    if (!b) return `<div class="board-row"><span class="bd-name">【${tag}】${dn.name}</span><span class="bd-empty">足迹未至</span></div>`;
+    return `<div class="board-row"><span class="bd-name">【${tag}】${dn.name}</span>
+      <span class="bd-rec">最深 <b>${b.deepest}</b> 层 · 清剿 <b>${b.cleared}</b> 室${b.boss ? ' · 镇守已讨' : ''}${typeof b.rounds === 'number' ? ` · 最快 <b>${b.rounds}</b> 回合` : ''}${typeof b.potions === 'number' ? ` · 药耗 <b>${b.potions}</b> 瓶` : ''}</span></div>`;
+  }).join('');
+  const done = Object.values(S.dgnBest || {}).filter(b => b.boss).length;
+  openModal(`<h2 class="lore-title">📋 掘客挑战榜</h2>
+    <p class="panel-note">「下窟的两条硬规矩：一，脚下要快——回合就是火把，火把就是命；二，药要省着灌——靠瓶子走到底的，不算本事。」</p>
+    <p class="panel-note">已打穿镇守 ${done} / ${Object.keys(DUNGEONS).length} 窟。只有打穿镇守的完整行程入榜。</p>
+    <div class="board-list">${rows}</div>`, [{ text: '收起榜单', primary: true }]);
 }
 
 async function dungeonRun(dnId) {
@@ -1575,12 +1627,24 @@ async function dungeonRun(dnId) {
   await say(dn.intro);
   S.dgnRuns = S.dgnRuns || {};
   const best = (S.dgnBest || {})[dn.id];
-  if (best) logLine('📌 本窟战绩：最深第 ' + best.deepest + ' 层 · 单趟清剿 ' + best.cleared + ' 室' + (best.boss ? ' · 镇守已讨（再讨便是狂化之姿，残片翻倍）' : ''), 'sys');
+  if (best) logLine('📌 本窟战绩：最深第 ' + best.deepest + ' 层 · 单趟清剿 ' + best.cleared + ' 室' + (best.boss ? ' · 镇守已讨（再讨便是狂化之姿，残片翻倍）' : '') + (typeof best.rounds === 'number' ? ` · 挑战榜：最快到底 ${best.rounds} 回合 · 最少药耗 ${best.potions} 瓶` : ''), 'sys');
+  /* 下探前三选：行话先看一眼，再决定要不要下去 */
+  while (true) {
+    const pre = await choose([
+      { text: '▼ 开始下探' },
+      { text: '📋 翻看掘客挑战榜' },
+      { text: '↩ 回身离开（今日不下探）' },
+    ]);
+    if (pre === 1) { openDungeonBoard(); continue; }
+    if (pre === 2) { await say([dn.leaveText]); return; }
+    break;
+  }
   const attempt = (S.dgnRuns[dnId] || 0) + 1;
   DRNG = mulberry32(((timeDay() * 1000 + attempt * 37 + dnId.length * 7) >>> 0) || 1);
-  const run = { floor: 0, deepest: 0, cleared: 0, relics: 0, boss: false, plan: {} };
+  const run = { floor: 0, deepest: 0, cleared: 0, relics: 0, boss: false, plan: {}, rounds: 0, potions: 0 };
   const startLoc = S.loc;
   try {
+    RUNCTX = run;
     for (let f = 1; f <= dn.floors; f++) {
       run.floor = f; run.deepest = f;
       logLine('◈ 第 ' + f + ' 层 · ' + (dn.floorNames[f - 1] || ''), 'subdivider');
@@ -1612,6 +1676,7 @@ async function dungeonRun(dnId) {
     dungeonMapPrint(dn, run);
     dungeonSettle(dn, run, attempt);
   } finally {
+    RUNCTX = null;
     DRNG = Math.random;
   }
 }
@@ -1622,6 +1687,7 @@ async function ending(id, name, en, paras) {
   quest('q_done');
   await say(paras);
   logLine(`—— 「${name}」 ${en} ——`, 'endbanner');
+  localStorage.setItem(CLEAR_KEY, '1');   // 通关印记：标题界面解锁「承启新周目」
   const isNew = addEnding(id);
   logLine(`冒险者：${S.name} ｜ 等级：Lv.${S.level} ｜ 金币：${S.gold} ｜ 声望：${S.rep} ｜ 侵蚀：${S.corruption}`, 'sys');
   logLine(`结局收集：${getEndings().length} / ${ENDINGS.length}${isNew ? '　✦ 新结局解锁！' : ''}`, 'sys');
@@ -1643,6 +1709,22 @@ async function chapterEnd(id, name, en, paras) {
   logLine(`结局收集：${getEndings().length} / ${ENDINGS.length}`, 'sys');
 }
 
+/* ================= 行旅见闻录（图鉴） ================= */
+function openDex() {
+  const dex = getDex();
+  const ids = Object.keys(ENEMIES);
+  const seenN = ids.filter(id => dex[id]).length;
+  const killN = ids.reduce((n, id) => n + ((dex[id] && dex[id].killed) || 0), 0);
+  const rows = ids.map(id => {
+    const en = ENEMIES[id], d = dex[id];
+    if (!d) return `<div class="dex-row unseen"><img src="${en.char}" alt=""><div class="dex-info"><div class="dex-name">？？？</div><div class="dex-lore">尚未遭遇——行路上的事，谁也说不准。</div></div></div>`;
+    return `<div class="dex-row"><img src="${en.char}" alt=""><div class="dex-info"><div class="dex-name">${en.name}<span class="dex-cnt">遇见 ${d.seen} · 击杀 ${d.killed || 0}${d.where ? ' · 初遇于' + d.where : ''}</span></div><div class="dex-lore">${en.lore || ''}</div></div></div>`;
+  }).join('');
+  openModal(`<h2 class="lore-title">📖 行旅见闻录</h2>
+    <p class="panel-note">已见 ${seenN} / ${ids.length} 种 · 累计击杀 ${killN}。每一条见闻，都是行路人亲笔记下的。册子跨周目相传，不会随存档消散。</p>
+    <div class="dex-list">${rows}</div>`, [{ text: '合上册子', primary: true }], 'dex-box');
+}
+
 /* ================= 界面切换 ================= */
 function showTitle() {
   mode = 'title';
@@ -1652,9 +1734,25 @@ function showTitle() {
   refreshTitle();
 }
 
-function startNewGame(name) {
+function startNewGame(name, opts = {}) {
   S = defaultState();
   if (name) S.name = name;
+  /* 承启新周目：收下的结局化作「铭记之资」，随行囊带进新的旅程 */
+  const n = getEndings().length;
+  let bigs = 0;
+  if (opts.inherit && n > 0) {
+    S.gold += 8 * n;
+    bigs = Math.floor(n / 3);
+    if (bigs > 0) S.items.potion_big = (S.items.potion_big || 0) + bigs;
+    if (n >= ENDINGS.length) {   // 全收集：旧旅者的灯，还亮着
+      S.items.miner_lamp = 1;
+      S.equip.accessory = 'miner_lamp';
+    }
+  }
+  if (opts.echo) {   // 侵蚀回响：高难度周目——黑石从第一步就开始搏动
+    S.echo = true;
+    S.corruption = 1;
+  }
   C = null; lastCh = ''; lastSub = '';
   $('#log').innerHTML = '';
   $('#game-screen').classList.remove('side-open');
@@ -1663,6 +1761,13 @@ function startNewGame(name) {
   mode = 'explore';
   S.visits.grayridge_gate = 1;
   enterLoc('grayridge_gate', { first: true });
+  updateHUD(); updateSidebar();   // 新周目开局即刷新：侵蚀回响的 🌑 名号当场亮出
+  if (opts.inherit && n > 0) {
+    logLine(`✦ 承启新周目——前一个周目收下的 ${n} 个结局化作铭记之资：金币 +${8 * n}${bigs ? `，大生命药水 +${bigs}` : ''}${n >= ENDINGS.length ? '，先代旅者的风灯还亮着（已戴上）' : ''}。`, 'sys');
+  }
+  if (S.echo) {
+    logLine('🌑 侵蚀回响——同一个故事，更深的一层黑：敌人生命 +15%、攻击 +1；胜仗的经验与金币 +25%。行囊深处的黑石，从第一步就开始搏动（侵蚀 +1）。', 'sys');
+  }
   saveGame();
 }
 
@@ -1688,16 +1793,54 @@ function continueGame() {
 
 function refreshTitle() {
   $('#btn-continue').classList.toggle('hidden', !hasSave());
+  $('#btn-ngplus').classList.toggle('hidden', !hasCleared());
   const list = getEndings();
-  const parts = ENDINGS.map(e => list.includes(e.id) ? e.icon : '？');
-  $('#ending-badges').textContent = parts.length
-    ? `结局收集 ${list.length} / ${ENDINGS.length}　${parts.join(' ')}`
-    : '';
+  const dex = getDex();
+  const seenN = Object.keys(dex).length;
+  const badges = [];
+  if (list.length) {
+    const parts = ENDINGS.map(e => list.includes(e.id) ? e.icon : '？');
+    badges.push(`结局收集 ${list.length} / ${ENDINGS.length}　${parts.join(' ')}`);
+  }
+  if (seenN) badges.push(`见闻录 ${seenN} / ${Object.keys(ENEMIES).length}`);
+  $('#ending-badges').textContent = badges.join('　·　');
 }
 
 /* ================= 设定集 ================= */
 function openLore() {
   openModal($('#tpl-lore').innerHTML, [{ text: '合上书卷', primary: true }]);
+}
+
+/* ================= 承启新周目 ================= */
+function hasCleared() { return !!localStorage.getItem(CLEAR_KEY); }
+
+function askNameThen(cb, prefill) {
+  openModal(`<h2 class="lore-title">刻下你的名字</h2>
+    <div class="name-row"><input id="name-input" maxlength="10" placeholder="为自己的传奇命名……" value="${prefill || ''}" autocomplete="off"></div>`, [
+    { text: '启 程', primary: true, fn: () => {
+      const v = $('#name-input') ? $('#name-input').value.trim() : '';
+      cb(v || '无名旅者');
+    } },
+  ]);
+  setTimeout(() => { const el = $('#name-input'); if (el) el.focus(); }, 50);
+}
+
+function promptNgPlus() {
+  const n = getEndings().length;
+  const bigs = Math.floor(n / 3);
+  const d = loadGame();
+  openModal(`<h2 class="lore-title">🌑 承启新周目</h2>
+    <p>上一个周目的收束，会化作下一段旅程的行囊。</p>
+    <ul class="ng-list">
+      <li><b>铭记之资</b>——以结局收集 ${n} / ${ENDINGS.length} 计：启程金币 +${8 * n}${bigs ? `，大生命药水 +${bigs}` : ''}。</li>
+      ${n >= ENDINGS.length ? '<li><b>先代旅者的风灯</b>——全结局收集者，开局即携「老矿工的风灯」并戴上：黑处藏的东西，从头就看得见。</li>' : ''}
+      <li>见闻录与结局收集照旧累积，不随存档消散。</li>
+    </ul>
+    <p class="panel-note">「<b>侵蚀回响</b>」——同一个故事，更深的一层黑：敌人生命 +15%、攻击 +1；胜仗的经验与金币 +25%；行囊深处的黑石从第一步就开始搏动（开局侵蚀 +1）。</p>`, [
+    { text: '⚔ 平稳周目 · 继承启程', primary: true, fn: () => askNameThen(v => startNewGame(v, { inherit: true }), d && d.name) },
+    { text: '🌑 侵蚀回响 · 继承启程', fn: () => askNameThen(v => startNewGame(v, { inherit: true, echo: true }), d && d.name) },
+    { text: '暂不启程' },
+  ]);
 }
 
 /* ================= 世界地图总览 =================
@@ -1843,16 +1986,7 @@ function validateWorld() {
 function init() {
   validateWorld();
   $('#btn-new').addEventListener('click', () => {
-    const doNew = () => {
-      openModal(`<h2 class="lore-title">刻下你的名字</h2>
-        <div class="name-row"><input id="name-input" maxlength="10" placeholder="为自己的传奇命名……" autocomplete="off"></div>`, [
-        { text: '启 程', primary: true, fn: () => {
-          const v = $('#name-input') ? $('#name-input').value.trim() : '';
-          startNewGame(v || '无名旅者');
-        } },
-      ]);
-      setTimeout(() => { const el = $('#name-input'); if (el) el.focus(); }, 50);
-    };
+    const doNew = () => askNameThen(v => startNewGame(v));
     if (hasSave()) {
       openModal('开始新冒险将覆盖上一次的进度。<br>确定要启程吗？', [
         { text: '确定启程', primary: true, fn: doNew },
@@ -1861,8 +1995,11 @@ function init() {
     } else doNew();
   });
   $('#btn-continue').addEventListener('click', continueGame);
+  $('#btn-ngplus').addEventListener('click', promptNgPlus);
   $('#btn-lore').addEventListener('click', openLore);
   $('#btn-lore2').addEventListener('click', openLore);
+  $('#btn-dex').addEventListener('click', openDex);
+  $('#btn-dex2').addEventListener('click', openDex);
   $('#btn-save').addEventListener('click', () => { saveGame(); showToast('进度已保存'); });
   $('#btn-title').addEventListener('click', () => {
     if (busy || C) { showToast('事件进行中，暂不能离开', true); return; }
@@ -1886,7 +2023,7 @@ function init() {
     else showMapRoute(chip.dataset.loc);
   });
 
-  // 快捷键：B 背包 / K 技能 / C 角色 / M 地图 / Esc 关闭 / 空格跳过打字
+  // 快捷键：B 背包 / K 技能 / C 角色 / M 地图 / D 见闻录 / Esc 关闭 / 空格跳过打字
   window.addEventListener('keydown', e => {
     if (mode === 'title') return;
     const tag = (document.activeElement && document.activeElement.tagName) || '';
@@ -1898,6 +2035,7 @@ function init() {
       else if (k === 'k') openSkills();
       else if (k === 'c') openChar();
       else if (k === 'm') openMap();
+      else if (k === 'd') openDex();
     }
     if ((e.key === ' ' || e.key === 'Enter') && typing) { typeSkip = true; e.preventDefault(); }
   });

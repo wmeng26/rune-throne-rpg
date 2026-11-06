@@ -209,6 +209,28 @@ button{font-family:inherit;cursor:pointer;touch-action:manipulation;-webkit-user
 #modal-content p,#modal-content li{line-height:1.95;font-size:15px;color:var(--ink);}
 #modal-content ul{padding-left:22px;}
 #modal-btns{margin-top:22px;text-align:center;}
+/* 行旅见闻录（图鉴） */
+#modal-box.dex-box{max-width:760px;}
+.dex-list{margin-top:6px;display:grid;grid-template-columns:1fr;gap:8px;}
+.dex-row{display:flex;align-items:center;gap:12px;padding:8px 10px;border:1px solid #2b2c40;border-radius:6px;background:rgba(15,16,26,.55);}
+.dex-row img{width:42px;height:52px;object-fit:contain;border-radius:5px;background:radial-gradient(circle,#2a1f3a,#141021);border:1px solid #3a2a4f;flex:none;}
+.dex-row.unseen{opacity:.55;}
+.dex-row.unseen img{filter:grayscale(1) brightness(.4);}
+.dex-name{font-size:14px;color:var(--gold-bright);letter-spacing:1px;}
+.dex-cnt{font-size:11px;color:var(--ink-dim);margin-left:10px;letter-spacing:.5px;}
+.dex-lore{font-size:13px;color:var(--ink);line-height:1.8;margin-top:3px;}
+.dex-row.unseen .dex-lore{color:var(--ink-dim);font-style:italic;}
+/* 掘客挑战榜 */
+.board-list{margin-top:6px;display:grid;grid-template-columns:1fr;gap:6px;}
+.board-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:7px 10px;border:1px solid #2b2c40;border-radius:6px;background:rgba(15,16,26,.55);}
+.bd-name{font-size:13.5px;color:var(--gold);letter-spacing:1px;white-space:nowrap;}
+.bd-rec{font-size:12.5px;color:var(--ink);text-align:right;line-height:1.7;}
+.bd-rec b{color:var(--gold-bright);}
+.bd-empty{font-size:12.5px;color:var(--ink-dim);font-style:italic;}
+/* 承启新周目清单 */
+.ng-list{margin-top:10px;}
+.ng-list li{margin-bottom:6px;}
+.ng-list b{color:var(--gold-bright);}
 #toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:120;pointer-events:none;}
 .toast{background:rgba(23,24,39,.95);border:1px solid var(--gold);color:var(--gold-bright);
   padding:8px 16px;border-radius:4px;font-size:14px;letter-spacing:1px;animation:toastIn .25s ease, toastOut .4s ease 2.1s forwards;}
