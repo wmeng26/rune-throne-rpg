@@ -40,6 +40,8 @@ set "ATTEMPTS=20"
 if not "%SYNC_ATTEMPTS%"=="" set "ATTEMPTS=%SYNC_ATTEMPTS%"
 set "DELAY=4"
 if not "%SYNC_DELAY%"=="" set "DELAY=%SYNC_DELAY%"
+rem cmd 的 shift 会连 %0 一起移位，必须先把脚本目录固定下来
+set "SELFDIR=%~dp0"
 set "MODE=auto"
 set "DRY=0"
 set "ALLOWDIRTY=0"
@@ -112,10 +114,10 @@ git --version >nul 2>&1
 if errorlevel 1 goto no_git
 :git_ready
 
-cd /d "%~dp0"
+cd /d "%SELFDIR%"
 git rev-parse --git-dir >nul 2>&1
 if errorlevel 1 goto no_repo
-set "TOP=%~dp0"
+set "TOP=%SELFDIR%"
 
 if defined SYNC_BRANCH set "BRANCH=%SYNC_BRANCH%"
 if not defined BRANCH for /f "delims=" %%B in ('git rev-parse --abbrev-ref HEAD 2^>nul') do set "BRANCH=%%B"
