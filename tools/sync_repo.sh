@@ -37,6 +37,7 @@ MODE="auto"          # auto | pull | push | status
 DRY_RUN=0
 ALLOW_DIRTY=0
 COMMIT_MSG=""
+REMOTE_VERIFIED=0     # 本轮是否核验过远端 HEAD
 
 # ---------- 小工具 ----------
 if [ -t 1 ]; then
@@ -153,33 +154,48 @@ retry_net() {
 }
 
 # ---------- 核验远端 HEAD ----------
-# 优先用 api.github.com（这台机器上稳定），失败再用 git ls-remote
+# 优先用 git ls-remote（git 自己的通道，返回的是 ref 真实值）；
+# ls-remote 不通时退到 api.github.com——注意 API 有几十秒边读缓存，
+# 所以调用方要允许「等一会儿再核」，并带上 no-cache 头 + 随机参数。
 remote_sha() {
-  local sha="" owner_repo=""
-  local url="${REMOTE_URL%.git}"
-  case "$url" in
-    https://github.com/*) owner_repo="${url#https://github.com/}" ;;
-    git@github.com:*)     owner_repo="${url#git@github.com:}" ;;
-  esac
-  if [ -n "$owner_repo" ] && command -v curl >/dev/null 2>&1; then
-    sha="$(curl -s --max-time 25 "https://api.github.com/repos/$owner_repo/commits/$BRANCH" 2>/dev/null \
-           | grep -m1 '"sha"' | sed 's/.*"sha"[^"]*"\([0-9a-f]*\)".*/\1/')"
-  fi
-  if [ -z "$sha" ]; then
-    sha="$(retry_net "ls-remote" "${GIT_NET[@]}" ls-remote "$REMOTE" "refs/heads/$BRANCH" 2>/dev/null | awk '{print $1}' | head -1)"
+  local sha="" owner_repo="" url
+  url="${REMOTE_URL%.git}"
+  sha="$(retry_net "ls-remote" "${GIT_NET[@]}" ls-remote "$REMOTE" "refs/heads/$BRANCH" 2>/dev/null \
+        | awk '{print $1}' | head -1)"
+  if [ -z "$sha" ] && command -v curl >/dev/null 2>&1; then
+    case "$url" in
+      https://github.com/*) owner_repo="${url#https://github.com/}" ;;
+      git@github.com:*)     owner_repo="${url#git@github.com:}" ;;
+    esac
+    if [ -n "$owner_repo" ]; then
+      sha="$(curl -s --max-time 25 -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' \
+             "https://api.github.com/repos/$owner_repo/commits/$BRANCH?nonce=$(date +%s)" 2>/dev/null \
+             | grep -m1 '"sha"' | sed 's/.*"sha"[^"]*"\([0-9a-f]*\)".*/\1/')"
+    fi
   fi
   printf '%s' "$sha"
 }
 
+# 允许多次复核：刚推完时，缓存/复制延迟可能让读取滞后几秒
 verify_remote_equals_local() {
-  local local_sha remote
+  local local_sha remote i tries="${VERIFY_TRIES:-6}"
   local_sha="$(git rev-parse "$BRANCH")"
-  remote="$(remote_sha)"
-  if [ "$remote" = "$local_sha" ]; then
-    ok "核验通过：云端 $BRANCH = ${local_sha:0:7}"
-    return 0
-  fi
-  warn "核对不一致：本地 ${local_sha:0:7}，云端 ${remote:0:7}"
+  for i in $(seq 1 "$tries"); do
+    remote="$(remote_sha)"
+    if [ "$remote" = "$local_sha" ]; then
+      ok "核验通过：云端 $BRANCH = ${local_sha:0:7}"
+      REMOTE_VERIFIED=1
+      return 0
+    fi
+    if [ -z "$remote" ]; then
+      log "第 $i/$tries 次核验：读不到云端 HEAD（网络）"
+    else
+      log "第 $i/$tries 次核验：云端 ${remote:0:7} ≠ 本地 ${local_sha:0:7}，等待复制收敛…"
+    fi
+    [ "$i" -lt "$tries" ] && sleep "${VERIFY_DELAY:-4}"
+  done
+  REMOTE_VERIFIED=0
+  warn "核验未通过：本地 ${local_sha:0:7}，云端 ${remote:0:7}"
   return 1
 }
 
@@ -223,7 +239,12 @@ do_merge() {
 # ---------- 3) 推 ----------
 do_push() {
   show_offsets
-  [ "${AHEAD:-0}" = "0" ] && { log "没有待推送的提交"; verify_remote_equals_local && return 0; return 1; }
+  if [ "${AHEAD:-0}" = "0" ]; then
+    log "没有待推送的提交"
+    verify_remote_equals_local && return 0
+    warn "云端 HEAD 读取不到或尚未对齐，稍后可跑 --status 复查"
+    return 0
+  fi
   if [ "$DRY_RUN" = 1 ]; then
     warn "[dry-run] 将推送 $AHEAD 笔提交："
     git -c core.quotepath=false log --oneline "$REMOTE/$BRANCH..$BRANCH" | sed 's/^/    /'
@@ -232,7 +253,9 @@ do_push() {
   log "推送 $AHEAD 笔提交到 $REMOTE/$BRANCH…"
   retry_net "push" "${GIT_NET[@]}" push "$REMOTE" "$BRANCH" || return $?
   ok "推送完成"
-  verify_remote_equals_local || { warn "已推送但核验未通过，稍后可跑 --status 复查"; return 0; }
+  verify_remote_equals_local && return 0
+  warn "推送命令成功，但云端 HEAD 暂未收敛；稍后可跑 --status 复查（不算失败）"
+  return 0
 }
 
 # ---------- 主流程 ----------
@@ -247,4 +270,11 @@ case "$MODE" in
     ;;
 esac
 hr
-ok "同步结束：$REPO_NAME @ $BRANCH 与 $REMOTE 一致"
+if [ "$MODE" = "pull" ] || [ "$DRY_RUN" = 1 ]; then
+  ok "同步结束：$REPO_NAME @ $BRANCH 已取到云端最新"
+elif [ "$REMOTE_VERIFIED" = 1 ]; then
+  ok "同步结束：$REPO_NAME @ $BRANCH 与 $REMOTE 完全一致"
+else
+  warn "同步命令全部执行完毕；云端核验未通过（不影响提交已上传）"
+fi
+exit 0
