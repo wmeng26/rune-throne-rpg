@@ -1,34 +1,42 @@
 #!/usr/bin/env bash
 # ============================================================
-# sync_repo.sh —— 本地仓库 ⇄ GitHub 云端仓库 同步工具
+# sync.sh —— 本地仓库 ⇄ 云端仓库（GitHub/Gitee/GitLab）同步工具
+# 单文件、零依赖（只要 git 和 Git Bash）；拷进任意仓库即可用，
+# 从仓库内任意子目录调用都行——它会自己找到仓库根。
 #
 # 为什么需要它：这台机器访问 github.com 是「间歇可达」的，
 # 一次 git push 常常 Connection was reset / SSL timeout，
 # 手工反复敲命令既慢又容易忘了确认远端到底有没有更新。
 # 本脚本把「重试 + 方向判断 + 结果核验」固化成一条命令。
 #
-# 用法（在 Git Bash 里，仓库内任意目录均可）：
-#   bash tools/sync_repo.sh               默认：先取后推，自动判断方向
-#   bash tools/sync_repo.sh --pull        只从云端取
-#   bash tools/sync_repo.sh --push        只推到云端
-#   bash tools/sync_repo.sh --status      只看差了几笔，不联网
-#   bash tools/sync_repo.sh -m "说明"     先提交全部改动，再同步
-#   bash tools/sync_repo.sh --dry-run     只演练，不真正 fetch/推送
-#   bash tools/sync_repo.sh --allow-dirty 允许带着未提交改动只拉取
+# 用法（Git Bash / WSL / Linux 均可）：
+#   bash sync.sh                  默认：先取后推，自动判断方向
+#   bash sync.sh --pull           只从云端取
+#   bash sync.sh --push           只推到云端
+#   bash sync.sh --status         只看差了几笔，不联网
+#   bash sync.sh -m "说明"        先提交全部改动，再同步
+#   bash sync.sh --dry-run        只演练，不真正 fetch/推送
+#   bash sync.sh --allow-dirty    允许带着未提交改动只拉取
 #
 # 可用环境变量覆盖：
 #   SYNC_ATTEMPTS=20     每步网络操作的最大重试次数
 #   SYNC_DELAY=4         两次重试之间的秒数
 #   SYNC_BRANCH=main     目标分支（默认取当前分支）
-#   SYNC_REMOTE=origin   远端名
+#   SYNC_REMOTE=origin   远端名（不是 origin 时改这里）
 #
 # 安全约定：永不 force push；分叉（本地与云端各有新提交）时
 # 只报告不自动合并；未提交改动默认拒绝同步。
 #
 # 退出码：0 已同步 / 1 用法或配置错误 / 2 需要人工处理（分叉等）
 #         3 有未提交改动 / 4 重试用尽仍未连通
+#
+# Windows 双击：右键 sync.sh → 打开方式 → 选择 Git Bash（设一次即可），
+# 之后双击就会跑，无参数=完整同步。
 # ============================================================
 set -u
+
+# 被 sh/dash 误启动时自动切回 bash（本脚本用了数组）
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 
 REMOTE="${SYNC_REMOTE:-origin}"
 ATTEMPTS="${SYNC_ATTEMPTS:-20}"
@@ -53,7 +61,24 @@ warn() { printf '%s %s\n' "${C_DIM}[$(ts)]${C_OFF}" "${C_YEL}!${C_OFF} $*"; }
 err()  { printf '%s %s\n' "${C_DIM}[$(ts)]${C_OFF}" "${C_RED}✘${C_OFF} $*" >&2; }
 hr()   { printf '%s\n' "${C_DIM}────────────────────────────────────────${C_OFF}"; }
 
-usage() { sed -n '7,26p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() {
+  cat <<'EOF'
+sync.sh —— 本地仓库 ⇄ 云端仓库同步
+
+  bash sync.sh                 默认：先取后推，自动判断方向
+  bash sync.sh --pull          只从云端取（能快进才合并）
+  bash sync.sh --push          只把本地提交推上去
+  bash sync.sh --status        只看领先/落后几笔，不联网
+  bash sync.sh -m "说明"       先提交全部改动，再同步
+  bash sync.sh --dry-run       只演练，不真正 fetch/推送
+  bash sync.sh --allow-dirty   允许带未提交改动（仅 --pull 时）
+  bash sync.sh --help          显示本说明
+
+环境变量：SYNC_ATTEMPTS(默认20) SYNC_DELAY(4) SYNC_REMOTE(origin) SYNC_BRANCH(当前分支)
+
+退出码：0 已同步 / 1 用法错误 / 2 需人工处理(分叉) / 3 有未提交改动 / 4 网络重试用尽
+EOF
+}
 
 # ---------- 参数 ----------
 while [ $# -gt 0 ]; do
