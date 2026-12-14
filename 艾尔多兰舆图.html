@@ -1,0 +1,1711 @@
+<!DOCTYPE html>
+<html lang="zh" data-theme="parchment">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>艾尔多兰王国舆图 · 符文王座</title>
+<style>
+/* ============ 调色板：羊皮纸（默认）/ 夜航图（游戏 UI 同源） ============ */
+:root{
+  --paper:#e8d9b5; --paper2:#dcc99f; --paper3:#d2bd92;
+  --ink:#4a3b28; --ink2:#6b5a42; --ink3:#8a7a5e;
+  --accent:#8d2318; --gold:#a07818; --gold2:#c9a227;
+  --panel:#efe4c8; --panel2:#e4d5b0; --line:#b8a67e;
+  --sea:#b4bfae; --land:#e2d2ab;
+  --shadowui:rgba(74,59,40,.18);
+  --cardbg:#f2e8cf;
+}
+html[data-theme="night"]{
+  --paper:#0d0e16; --paper2:#171827; --paper3:#1e2033;
+  --ink:#e8e0cf; --ink2:#a89f8d; --ink3:#66687e;
+  --accent:#b8412f; --gold:#c9a227; --gold2:#f0c94a;
+  --panel:#171827; --panel2:#1e2033; --line:#3a3b52;
+  --sea:#0a0f1a; --land:#171827;
+  --shadowui:rgba(0,0,0,.5);
+  --cardbg:#1a1c2e;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;overflow:hidden;}
+body{
+  background:var(--paper); color:var(--ink);
+  font-family:"STZhongsong","Noto Serif SC","SimSun",Georgia,serif;
+  -webkit-tap-highlight-color:transparent;
+}
+button{font-family:inherit;cursor:pointer;color:inherit;}
+::-webkit-scrollbar{width:8px;height:8px;}
+::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+
+/* ============ 布局骨架 ============ */
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;}
+#topbar{
+  display:flex;align-items:center;gap:14px;padding:8px 16px;
+  background:var(--panel);border-bottom:1px solid var(--line);z-index:30;flex-wrap:wrap;
+}
+.brand{font-size:19px;letter-spacing:4px;color:var(--gold);font-family:"KaiTi","STKaiti","STZhongsong",serif;white-space:nowrap;}
+.brand small{display:block;font-size:10px;letter-spacing:2px;color:var(--ink3);font-family:inherit;}
+#sealstrip{display:flex;gap:4px;flex:1;justify-content:center;overflow-x:auto;scrollbar-width:none;}
+#sealstrip::-webkit-scrollbar{display:none;}
+.sealbtn{
+  display:flex;flex-direction:column;align-items:center;gap:1px;
+  background:none;border:1px solid transparent;border-radius:6px;padding:3px 8px;
+  font-size:10px;color:var(--ink2);letter-spacing:1px;white-space:nowrap;transition:all .18s;
+}
+.sealbtn i{font-style:normal;font-size:15px;}
+.sealbtn:hover{border-color:var(--gold);color:var(--gold);background:var(--panel2);}
+.top-btns{display:flex;gap:6px;}
+.tbtn{
+  background:var(--panel2);border:1px solid var(--line);border-radius:5px;
+  padding:6px 12px;font-size:13px;letter-spacing:1px;transition:all .18s;
+}
+.tbtn:hover{border-color:var(--gold);color:var(--gold);}
+.tbtn.on{border-color:var(--gold);color:var(--gold);}
+#main{flex:1;display:flex;min-height:0;position:relative;}
+
+/* ============ 左栏索引 ============ */
+#rail{
+  width:264px;flex:none;background:var(--panel);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;z-index:25;
+}
+#railhead{padding:10px 12px 8px;border-bottom:1px solid var(--line);}
+#search{
+  width:100%;padding:7px 10px;font-size:13px;border:1px solid var(--line);border-radius:5px;
+  background:var(--paper);color:var(--ink);font-family:inherit;letter-spacing:1px;
+}
+#search:focus{outline:none;border-color:var(--gold);}
+#railScroll{flex:1;overflow-y:auto;padding:8px 10px 20px;}
+.grp{font-size:11px;letter-spacing:3px;color:var(--ink3);margin:12px 2px 6px;border-bottom:1px dashed var(--line);padding-bottom:4px;}
+.ritem{
+  display:flex;align-items:center;gap:8px;width:100%;text-align:left;
+  background:none;border:none;border-radius:5px;padding:6px 8px;font-size:13.5px;
+  letter-spacing:1px;color:var(--ink);transition:background .15s;
+}
+.ritem:hover{background:var(--panel2);}
+.ritem.act{background:var(--panel2);color:var(--gold);}
+.ritem .dot{width:9px;height:9px;flex:none;transform:rotate(45deg);border:1px solid var(--ink2);}
+.ritem .cnt{margin-left:auto;font-size:11px;color:var(--ink3);}
+.ritem .sub{font-size:11px;color:var(--ink3);margin-left:2px;}
+.empty{padding:20px 10px;text-align:center;color:var(--ink3);font-size:13px;}
+#railToggle{display:none;}
+
+/* ============ 舞台 ============ */
+#stage{flex:1;position:relative;overflow:hidden;background:var(--paper);cursor:grab;touch-action:none;}
+#stage.grabbing{cursor:grabbing;}
+#stage.locked{cursor:default;}
+#world{position:absolute;left:0;top:0;width:1600px;height:1040px;transform-origin:0 0;will-change:transform;}
+#mapSvg{position:absolute;left:0;top:0;display:block;}
+#marks,#labels{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;}
+
+/* 区域名（朱砂大字） */
+.rlabel{
+  position:absolute;transform:translate(-50%,-50%) scale(var(--inv,1));transform-origin:center;
+  pointer-events:auto;cursor:pointer;text-align:center;user-select:none;
+}
+.rlabel .rn{
+  display:block;font-size:30px;font-family:"KaiTi","STKaiti","STZhongsong",serif;
+  letter-spacing:6px;text-indent:6px;color:var(--accent);font-weight:700;white-space:nowrap;
+  paint-order:stroke;stroke:var(--paper);stroke-width:5px;stroke-linejoin:round;
+  transition:color .2s;
+}
+.rlabel .rs{
+  display:block;font-size:11px;letter-spacing:3px;color:var(--ink2);margin-top:2px;
+  paint-order:stroke;stroke:var(--paper);stroke-width:3px;
+}
+.rlabel:hover .rn,.rlabel.act .rn{color:var(--gold);}
+html[data-theme="night"] .rlabel .rn{color:var(--gold2);}
+html[data-theme="night"] .rlabel:hover .rn,html[data-theme="night"] .rlabel.act .rn{color:#fff;}
+
+/* 地点印记 */
+.marker{
+  position:absolute;transform:translate(-50%,-50%) scale(var(--minv,1));transform-origin:center;
+  pointer-events:auto;cursor:pointer;width:22px;height:22px;
+}
+.marker i{
+  position:absolute;left:50%;top:50%;width:9px;height:9px;
+  transform:translate(-50%,-50%) rotate(45deg);
+  background:var(--mk,var(--ink2));border:1.5px solid var(--ink);
+  transition:all .2s;box-shadow:0 0 0 2px var(--paper);
+}
+.marker:hover i,.marker.hov i{width:14px;height:14px;border-color:var(--gold);box-shadow:0 0 8px var(--gold2),0 0 0 2px var(--paper);}
+.marker.t-boss i{width:14px;height:14px;background:var(--accent);border-width:2px;}
+.marker.t-boss::after{
+  content:"";position:absolute;left:50%;top:50%;width:22px;height:22px;
+  transform:translate(-50%,-50%);border:1.4px solid var(--accent);border-radius:50%;opacity:.65;
+}
+.marker.t-seal i{border-radius:50%;transform:translate(-50%,-50%);background:var(--gold2);width:12px;height:12px;}
+.marker.t-dungeon i{border-radius:2px;transform:translate(-50%,-50%);background:var(--ink);width:11px;height:11px;}
+.marker.t-dungeon i::after{content:"";position:absolute;inset:2.5px;border-radius:50%;background:var(--paper);}
+.marker.t-treasure i{background:none;border:none;box-shadow:none;width:14px;height:14px;}
+.marker.t-treasure i::before{content:"✕";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-45deg);font-size:13px;font-style:normal;color:var(--gold);font-weight:700;text-shadow:0 0 3px var(--paper);}
+.marker.t-town i{width:13px;height:13px;border-radius:2px;transform:translate(-50%,-50%);}
+.marker.minor{width:14px;height:14px;}
+.marker.minor i{width:5px;height:5px;border-width:1px;box-shadow:none;opacity:.75;}
+.marker.minor:hover i{width:9px;height:9px;opacity:1;}
+
+/* 地点小名（高倍率显示） */
+.llabel{
+  position:absolute;transform:translate(-50%,-50%) scale(var(--minv,1));transform-origin:center;
+  font-size:11.5px;letter-spacing:1px;color:var(--ink);white-space:nowrap;
+  paint-order:stroke;stroke:var(--paper);stroke-width:3px;stroke-linejoin:round;
+  opacity:0;transition:opacity .25s;pointer-events:none;
+}
+#world.zoomed .llabel{opacity:.92;}
+.llabel.hov{opacity:1;color:var(--gold);font-weight:700;}
+
+/* 舞台浮件 */
+#hint{
+  position:absolute;left:50%;bottom:64px;transform:translateX(-50%);
+  background:var(--panel);border:1px solid var(--line);border-radius:20px;
+  padding:6px 18px;font-size:12px;letter-spacing:2px;color:var(--ink2);
+  pointer-events:none;transition:opacity .6s;z-index:12;white-space:nowrap;
+}
+#hint.off{opacity:0;}
+#minimap{
+  position:absolute;right:14px;bottom:58px;width:150px;height:98px;
+  background:var(--panel);border:1px solid var(--line);border-radius:6px;
+  overflow:hidden;cursor:crosshair;z-index:12;opacity:.92;
+}
+#mmSvg{position:absolute;inset:0;width:100%;height:100%;}
+#mmVp{position:absolute;border:1.4px solid var(--accent);background:rgba(141,35,24,.08);pointer-events:none;}
+#scalebar{
+  position:absolute;right:14px;bottom:26px;z-index:12;display:flex;align-items:center;gap:6px;
+  font-size:11px;color:var(--ink2);letter-spacing:1px;pointer-events:none;
+}
+#scalebar .bar{width:96px;height:5px;border:1px solid var(--ink2);border-top:none;}
+#compassUi{
+  position:absolute;right:16px;top:14px;z-index:12;width:44px;height:44px;pointer-events:none;opacity:.8;
+}
+#zoomPct{position:absolute;left:14px;bottom:26px;z-index:12;font-size:11px;color:var(--ink3);letter-spacing:1px;pointer-events:none;}
+
+/* ============ 底部控制台 ============ */
+#console{
+  display:flex;align-items:center;gap:10px;padding:7px 14px;flex-wrap:wrap;
+  background:var(--panel);border-top:1px solid var(--line);z-index:30;font-size:12.5px;
+}
+#console .cl{color:var(--ink3);letter-spacing:2px;font-size:11px;}
+#zRange{width:110px;accent-color:var(--gold);}
+.step{
+  background:var(--panel2);border:1px solid var(--line);border-radius:4px;
+  width:26px;height:26px;font-size:14px;line-height:1;
+}
+.step:hover{border-color:var(--gold);color:var(--gold);}
+#themeSel{
+  background:var(--panel2);border:1px solid var(--line);border-radius:4px;
+  padding:4px 6px;font-size:12px;color:var(--ink);font-family:inherit;
+}
+.layer{display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--ink2);letter-spacing:1px;user-select:none;}
+.layer input{accent-color:var(--gold);cursor:pointer;}
+.layer:hover{color:var(--gold);}
+.abtn{
+  background:var(--panel2);border:1px solid var(--line);border-radius:5px;
+  padding:5px 12px;font-size:12.5px;letter-spacing:2px;transition:all .18s;
+}
+.abtn:hover{border-color:var(--gold);color:var(--gold);}
+#console .sp{flex:1;}
+
+/* ============ Tooltip ============ */
+#tip{
+  position:fixed;z-index:90;pointer-events:none;max-width:260px;
+  background:var(--cardbg);border:1px solid var(--gold);border-radius:6px;
+  padding:7px 11px;font-size:12.5px;letter-spacing:1px;color:var(--ink);
+  box-shadow:0 4px 14px var(--shadowui);opacity:0;transition:opacity .12s;
+}
+#tip.on{opacity:1;}
+#tip b{color:var(--gold);font-size:13.5px;}
+#tip .tsub{color:var(--ink3);font-size:11px;margin-top:2px;}
+
+/* ============ 地点卡片 ============ */
+#cardMask{position:fixed;inset:0;background:rgba(20,14,6,.45);z-index:60;opacity:0;pointer-events:none;transition:opacity .25s;}
+html[data-theme="night"] #cardMask{background:rgba(0,0,0,.6);}
+#cardMask.on{opacity:1;pointer-events:auto;}
+#card{
+  position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-46%) scale(.97);
+  width:min(560px,92vw);max-height:84vh;display:flex;flex-direction:column;
+  background:var(--cardbg);border:1px solid var(--gold);border-radius:10px;
+  box-shadow:0 18px 60px var(--shadowui);opacity:0;pointer-events:none;
+  transition:opacity .25s,transform .25s;
+}
+#card.on{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1);}
+#cardHead{padding:16px 20px 10px;border-bottom:1px dashed var(--line);}
+#cCh{font-size:11px;letter-spacing:3px;color:var(--ink3);}
+#cName{font-size:26px;font-family:"KaiTi","STKaiti","STZhongsong",serif;letter-spacing:3px;color:var(--gold);margin:2px 0;}
+#cTags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}
+.ctag{font-size:11px;border:1px solid var(--line);border-radius:10px;padding:2px 9px;color:var(--ink2);letter-spacing:1px;}
+.ctag.hot{border-color:var(--accent);color:var(--accent);}
+.ctag.gold{border-color:var(--gold);color:var(--gold);}
+#cardBody{padding:12px 20px;overflow-y:auto;font-size:13.5px;line-height:1.85;letter-spacing:.5px;}
+#cardBody .lore{white-space:pre-line;color:var(--ink);}
+#cardBody .brief{color:var(--ink2);font-style:italic;border-left:3px solid var(--line);padding-left:10px;margin:10px 0;}
+.csec{margin-top:12px;}
+.csec h4{font-size:12px;letter-spacing:3px;color:var(--ink3);border-bottom:1px dashed var(--line);padding-bottom:3px;margin-bottom:6px;}
+.npcrow{display:flex;gap:8px;align-items:baseline;padding:2px 0;}
+.npcrow b{color:var(--gold);font-size:13px;}
+.npcrow span{color:var(--ink3);font-size:12px;}
+.exitgrid{display:flex;flex-wrap:wrap;gap:5px;}
+.exitbtn{
+  background:var(--panel2);border:1px solid var(--line);border-radius:5px;
+  padding:3px 9px;font-size:12px;color:var(--ink2);letter-spacing:1px;
+}
+.exitbtn:hover{border-color:var(--gold);color:var(--gold);}
+.exitbtn .d{color:var(--gold);margin-right:4px;}
+.qrow{padding:3px 0;font-size:12.5px;color:var(--ink2);}
+.qrow b{color:var(--accent);}
+#cardFoot{display:flex;align-items:center;gap:8px;padding:10px 20px;border-top:1px dashed var(--line);}
+#cardFoot .cnt{flex:1;text-align:center;font-size:11.5px;color:var(--ink3);letter-spacing:2px;}
+#cClose{position:absolute;right:12px;top:12px;background:none;border:none;font-size:20px;color:var(--ink3);width:30px;height:30px;border-radius:50%;}
+#cClose:hover{color:var(--accent);background:var(--panel2);}
+
+/* ============ 区域详情层 ============ */
+#regionview{
+  position:absolute;inset:0;z-index:40;background:var(--paper);
+  display:flex;flex-direction:column;opacity:0;pointer-events:none;
+  transform:scale(1.015);transition:opacity .3s,transform .3s;
+}
+#regionview.on{opacity:1;pointer-events:auto;transform:scale(1);}
+#rvHead{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap;}
+#btnBack{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:6px 14px;font-size:13px;letter-spacing:2px;}
+#btnBack:hover{border-color:var(--gold);color:var(--gold);}
+#rvName{font-size:21px;font-family:"KaiTi","STKaiti","STZhongsong",serif;letter-spacing:4px;color:var(--gold);}
+#rvTerr{font-size:12px;color:var(--ink3);letter-spacing:2px;}
+#rvBadge{margin-left:auto;font-size:11.5px;color:var(--ink3);letter-spacing:1px;}
+#rvBody{flex:1;display:flex;min-height:0;}
+.rv-mapwrap{flex:1.35;display:flex;align-items:center;justify-content:center;padding:18px;min-width:0;position:relative;}
+#crop{position:relative;}
+.crop-frame{position:relative;overflow:hidden;border-radius:4px;box-shadow:0 6px 24px var(--shadowui);}
+#cropSvg{position:absolute;left:0;top:0;display:block;}
+#cropRing{position:absolute;left:0;top:0;pointer-events:none;}
+#cropTag{
+  position:absolute;left:14px;top:12px;z-index:5;font-size:12px;letter-spacing:2px;color:var(--ink2);
+  background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px 10px;pointer-events:none;
+}
+#cropScale{position:absolute;right:14px;bottom:10px;font-size:10.5px;color:var(--ink3);letter-spacing:1px;pointer-events:none;}
+.rv-side{flex:1;min-width:280px;max-width:430px;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;overflow-y:auto;}
+#rvIntro{padding:14px 18px 8px;font-size:13px;line-height:1.9;color:var(--ink2);letter-spacing:.5px;}
+#rvFacts{display:flex;flex-wrap:wrap;gap:6px;padding:4px 18px 10px;}
+.fact{font-size:11.5px;border:1px solid var(--line);border-radius:10px;padding:2px 10px;color:var(--ink3);letter-spacing:1px;}
+.fact b{color:var(--gold);}
+#rvLocs{padding:4px 12px 24px;}
+.subhead{font-size:11px;letter-spacing:2px;color:var(--ink3);margin:10px 6px 4px;border-bottom:1px dashed var(--line);padding-bottom:3px;}
+.lcard{
+  display:block;width:100%;text-align:left;background:none;border:1px solid transparent;
+  border-radius:6px;padding:7px 10px;transition:all .15s;
+}
+.lcard:hover,.lcard.hov{background:var(--panel2);border-color:var(--line);}
+.lcard .lc-top{display:flex;align-items:center;gap:7px;}
+.lcard .lc-name{font-size:14px;letter-spacing:1px;color:var(--ink);}
+.lcard:hover .lc-name,.lcard.hov .lc-name{color:var(--gold);}
+.lcard .lc-badges{margin-left:auto;font-size:10.5px;color:var(--ink3);white-space:nowrap;}
+.lcard .lc-brief{font-size:11.5px;color:var(--ink3);margin-top:2px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+/* 详情层内点位 */
+.dmark{cursor:pointer;}
+.dmark .hit{fill:transparent;}
+.dmark .rng{fill:none;stroke:var(--ink3);opacity:.5;}
+.dmark .dia{fill:var(--mk,var(--ink2));stroke:var(--ink);}
+.dmark .lbl{fill:var(--ink);paint-order:stroke;stroke:var(--paper);stroke-linejoin:round;font-family:inherit;opacity:0;transition:opacity .15s;}
+.dmark.always .lbl{opacity:.95;}
+.dmark:hover .dia,.dmark.hov .dia{stroke:var(--gold);fill:var(--gold2);}
+.dmark:hover .lbl,.dmark.hov .lbl{opacity:1;fill:var(--gold);font-weight:700;}
+.dmark.t-boss .dia{fill:var(--accent);}
+.dmark.t-seal .dia{fill:var(--gold2);}
+
+/* ============ 纹理动画 ============ */
+@keyframes drift{from{transform:translateX(0);}to{transform:translateX(14px);}}
+@keyframes fall{from{transform:translateY(-8px);opacity:.9;}to{transform:translateY(10px);opacity:.2;}}
+@keyframes flicker{0%,100%{opacity:.55;}50%{opacity:.95;}}
+@keyframes sway{0%,100%{transform:rotate(-1.5deg);}50%{transform:rotate(1.5deg);}}
+.tx-drift{animation:drift 7s ease-in-out infinite alternate;}
+.tx-fall{animation:fall 5s linear infinite;}
+.tx-flicker{animation:flicker 3.2s ease-in-out infinite;}
+.tx-sway{animation:sway 5s ease-in-out infinite;transform-origin:center;}
+
+/* ============ 响应式 ============ */
+@media (max-width:1080px){
+  #rail{width:220px;}
+  .rv-side{max-width:340px;}
+  .brand{font-size:16px;}
+}
+@media (max-width:900px){
+  #rail{position:absolute;left:0;top:0;bottom:0;transform:translateX(-100%);transition:transform .25s;box-shadow:6px 0 24px var(--shadowui);}
+  #rail.open{transform:translateX(0);}
+  #railToggle{display:inline-block;}
+  #rvBody{flex-direction:column;overflow-y:auto;}
+  .rv-mapwrap{flex:none;min-height:46vh;}
+  .rv-side{max-width:none;border-left:none;border-top:1px solid var(--line);}
+  #sealstrip{order:3;width:100%;justify-content:flex-start;}
+}
+@media (max-width:560px){
+  #topbar{padding:6px 10px;gap:8px;}
+  .brand{font-size:14px;letter-spacing:2px;}
+  .sealbtn{padding:2px 5px;font-size:9px;}
+  #console{gap:6px;padding:6px 8px;}
+  #zRange{width:70px;}
+  #minimap{width:104px;height:68px;bottom:52px;}
+  #card{width:96vw;max-height:88vh;}
+  #cName{font-size:21px;}
+  .rlabel .rn{letter-spacing:4px;text-indent:4px;}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none !important;transition:none !important;}
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header id="topbar">
+    <button class="tbtn" id="railToggle" title="索引">☰</button>
+    <div class="brand">艾尔多兰王国舆图<small>符文王座 · 暗影觉醒 · 七印之路</small></div>
+    <div id="sealstrip"></div>
+    <div class="top-btns">
+      <button class="tbtn" id="btnSound" title="环境音（风声 · 低鸣 · 暮钟）">🔇 音律</button>
+    </div>
+  </header>
+
+  <div id="main">
+    <aside id="rail">
+      <div id="railhead"><input id="search" type="search" placeholder="搜索地点 / 人物 / 支线 / 秘窟…" autocomplete="off"></div>
+      <div id="railScroll"></div>
+    </aside>
+
+    <div id="stage">
+      <div id="world">
+        <svg id="mapSvg" width="1600" height="1040" viewBox="0 0 1600 1040" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div id="marks"></div>
+        <div id="labels"></div>
+      </div>
+
+      <div id="hint">滚轮缩放 · 拖拽平移 · 点朱砂地名开卷 · 点印记看详情</div>
+      <div id="zoomPct">100%</div>
+      <svg id="compassUi" viewBox="0 0 44 44" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="22" cy="22" r="19" fill="none" stroke="var(--ink3)" stroke-width="1"/>
+        <path d="M22 5 L26 22 L22 39 L18 22 Z" fill="var(--accent)" opacity=".8"/>
+        <path d="M5 22 L22 18 L39 22 L22 26 Z" fill="var(--ink3)" opacity=".6"/>
+        <text x="22" y="13" text-anchor="middle" font-size="7" fill="var(--ink2)">北</text>
+      </svg>
+      <div id="minimap"><svg id="mmSvg" viewBox="0 0 1600 1040" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"></svg><div id="mmVp"></div></div>
+      <div id="scalebar"><span class="bar"></span><span id="scaleTxt">— 里</span></div>
+
+      <!-- 区域详情层 -->
+      <div id="regionview" aria-hidden="true">
+        <div id="rvHead">
+          <button id="btnBack">← 返回舆图</button>
+          <span id="rvName"></span><span id="rvTerr"></span>
+          <span id="rvBadge"></span>
+        </div>
+        <div id="rvBody">
+          <div class="rv-mapwrap">
+            <div id="cropTag"></div>
+            <div id="crop">
+              <div class="crop-frame"><svg id="cropSvg" xmlns="http://www.w3.org/2000/svg"><use href="#baseG"/><g id="cropTex"></g><g id="cropMarks"></g></svg></div>
+              <svg id="cropRing" xmlns="http://www.w3.org/2000/svg"></svg>
+            </div>
+            <div id="cropScale"></div>
+          </div>
+          <div class="rv-side">
+            <div id="rvIntro"></div>
+            <div id="rvFacts"></div>
+            <div id="rvLocs"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer id="console">
+    <span class="cl">缩放</span>
+    <button class="step" id="zOut">−</button>
+    <input type="range" id="zRange" min="0" max="1000" value="300">
+    <button class="step" id="zIn">＋</button>
+    <button class="abtn" id="zReset">重置视角</button>
+    <span class="cl">纸色</span>
+    <select id="themeSel"><option value="parchment">羊皮纸</option><option value="night">夜航图</option></select>
+    <label class="layer"><input type="checkbox" id="lyRoads" checked>路网</label>
+    <label class="layer"><input type="checkbox" id="lyNames" checked>地名</label>
+    <label class="layer"><input type="checkbox" id="lyDungeon" checked>秘窟</label>
+    <label class="layer"><input type="checkbox" id="lyTreasure" checked>藏宝</label>
+    <label class="layer"><input type="checkbox" id="lyShadow" checked>影蚀</label>
+    <label class="layer"><input type="checkbox" id="lyGrid">经纬</label>
+    <span class="sp"></span>
+    <button class="abtn" id="btnRandom">🎲 随机寻访</button>
+    <button class="abtn" id="btnExport">🖨 拓印舆图</button>
+  </footer>
+</div>
+
+<div id="tip"></div>
+<div id="cardMask"></div>
+<div id="card" role="dialog" aria-modal="true">
+  <button id="cClose" title="关闭（Esc）">✕</button>
+  <div id="cardHead">
+    <div id="cCh"></div>
+    <div id="cName"></div>
+    <div id="cTags"></div>
+  </div>
+  <div id="cardBody"></div>
+  <div id="cardFoot">
+    <button class="abtn" id="cPrev">← 上一处</button>
+    <span class="cnt" id="cCnt"></span>
+    <button class="abtn" id="cNext">下一处 →</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ==================================================================
+   数据（由 node tools/gen_atlas.js 从 world.js 提取注入，勿手改）
+   ================================================================== */
+const DATA = /*__ATLAS_DATA__*/{"meta":{"title":"艾尔多兰王国舆图","game":"符文王座 · 暗影觉醒","counts":{"locations":155,"dungeons":12,"treasures":8,"sideQuests":35},"bounds":{"minX":-5,"maxX":18,"minY":-10,"maxY":5},"chBounds":{"pro":{"minX":-1,"maxX":0,"minY":-4,"maxY":1,"count":7},"p1":{"minX":-5,"maxX":5,"minY":-6,"maxY":2,"count":36},"p2":{"minX":1,"maxX":10,"minY":-10,"maxY":2,"count":31},"p3":{"minX":6,"maxX":15,"minY":-2,"maxY":5,"count":20},"p4":{"minX":10,"maxX":17,"minY":-5,"maxY":4,"count":17},"p5":{"minX":9,"maxX":18,"minY":-8,"maxY":4,"count":17},"p6":{"minX":3,"maxX":14,"minY":-7,"maxY":-1,"count":16},"fin":{"minX":11,"maxX":15,"minY":-9,"maxY":-4,"count":11}}},"chapters":[{"id":"pro","ch":"序章 · 风雨之夜","label":"序章 · 风雨之夜","short":"灰岭镇","color":"#9a9cae","fill":"#23242e","terrain":"丘陵雨镇","tex":"rain","mapLabel":"灰岭镇","intro":"王国西陲的小镇，南下古道的起点。风雨之夜，黑鸦旅店的灯火是风暴里最后一枚暖种，也是一切旅程的起点。井水如墨、乌鸦成群——镇南的古井底下，藏着一扇没人敢开的门。"},{"id":"p1","ch":"第一部 · 晨曦之印","label":"第一部 · 晨曦之印","short":"雾林圣殿","color":"#c98227","fill":"#3a2f1e","terrain":"雾林泽国","tex":"mist","mapLabel":"迷雾森林","intro":"迷雾森林在灰岭西南，雾从林梢漫起，狼群游荡在林道与隐秘小径。雾泽湖的沉船、蜂场的疑云、古祠的碑文各藏一段旧事；林东的石阶之上，符文圣殿以三重试炼守护第一印。晨曦祭坛重燃那夜，金顶的光连灰岭都看得见。"},{"id":"p2","ch":"第二部 · 星辰之印","label":"第二部 · 星辰之印","short":"霜脊白石","color":"#7f92d8","fill":"#1e2440","terrain":"雪山王畿","tex":"snow","mapLabel":"霜脊山 · 白石城","intro":"霜脊山脉斜贯王国腹地，银矿封冻、隘口匪患，山口的风神祠连着灰岭的旧路。官道北行尽头是白石城——王都所在，莉安娜女王守着王宫与一座空城般的秘密；星塔高踞城北，星辰之印供在塔顶。月晦之夜，影蚀领主亲自来取。"},{"id":"p3","ch":"第三部 · 海洋之印","label":"第三部 · 海洋之印","short":"潮歌湾","color":"#4fa3c7","fill":"#14283a","terrain":"海湾滩涂","tex":"tide","mapLabel":"潮歌湾","intro":"西南海岸，潮水日夜唱着歌。渔港、盐灶、船坞沿着湾岸排开，潮歌灯塔的荧藻守着海路。大退潮之夜，潮路石阶通向海底神殿——第三印沉眠在潮汐祭坛，影蚀潮祭司溟汐守着它，也守着一段三十年的旧账。"},{"id":"p4","ch":"第四部 · 丰收之印","label":"第四部 · 丰收之印","short":"金穗平原","color":"#b9b34a","fill":"#2e3216","terrain":"沃野麦田","tex":"wheat","mapLabel":"金穗平原","intro":"东境粮仓，麦浪接天。蝗灾与腐穗在田里蔓延，背后是影蚀对第四印的图谋。穗安村、老磨坊与守穗人树林守着丰年祭的农谚；丰年祭坛上，五谷要按「稻麦黍豆麻」排对了，路才开。"},{"id":"p5","ch":"第五部 · 战争之印","label":"第五部 · 战争之印","short":"战痕荒原","color":"#c26b4a","fill":"#33201d","terrain":"锈色荒原","tex":"ash","mapLabel":"战痕古战场","intro":"北境古战场，千年前与影裔决战之地。铁锈荒原、亡者碑林、折戟丘与白骨哨塔之间，亡者未散。第五印沉眠在战旗高台的主旗杆心里；影蚀的工兵在这里挖的不是印，是通往影渊的地底暗渠。"},{"id":"p6","ch":"第六部 · 暮钟之印","label":"第六部 · 暮钟之印","short":"暮色修道院","color":"#9b7fd0","fill":"#241a36","terrain":"暮山松林","tex":"pine","mapLabel":"暮色修道院","intro":"战场西面的暮色山岭，晚钟按时辰响。修道院守着第六印——为长夜计时的钟魂悬在钟楼顶层。缄默回廊、缮写室与药草园各有安静的心事；老修士安瑟姆的「遗嘱课」，会改变王座前的那场对话。"},{"id":"fin","ch":"终部 · 深渊之印","label":"终部 · 深渊之印","short":"影渊要塞","color":"#6d4f96","fill":"#160d1e","terrain":"血月绝地","tex":"shadow","mapLabel":"影渊","intro":"王国极北，血月常悬。影渊要塞以黑曜石筑成，独石桥横跨裂谷，折旗坡埋着千年的断旗。最后一印不在途中，在底下——莫格拉斯在王座上等了一千年：「王座本该属于最强者。」"}],"locations":[{"id":"grayridge_gate","name":"灰岭镇口","ch":"pro","sub":"暮雨投宿","brief":"雨幕里的灰岭镇。北面坡上，黑鸦旅店的灯火在风雨里明明灭灭。","lore":"黄昏时分，你踏进了灰岭镇。\n你是{name}——一个没有领主、没有封地、连姓氏都懒得报的流浪剑客。三年来你睡过谷仓、桥洞和马厩，靠押镖、除鼠和一点剑上的运气糊口。\n今夜风雨大作。镇口那家「黑鸦旅店」的窗子透出暖黄的光，像风暴里最后一枚火种。","npcs":[],"exits":[{"d":"n","to":"inn_hall","label":"黑鸦旅店","lock":""},{"d":"s","to":"south_road","label":"南下 · 古道","lock":"夜深雨大，当务之急是找家旅店歇脚"},{"d":"e","to":"shrine_pass","label":"东 · 山口小径","lock":"夜深雨大，当务之急是找家旅店歇脚"},{"d":"w","to":"grayridge_street","label":"灰岭集市","lock":""}],"tags":{"hub":true},"roam":"","major":true,"x":0,"y":0},{"id":"grayridge_street","name":"灰岭集市","ch":"pro","sub":"暮雨投宿","brief":"收摊前的集市。老猎户在屋檐下擦箭，货郎的推车还亮着灯。","lore":"集市不大，一条湿漉漉的石板街两侧挤着十几个摊位：铁器、干货、草药、旧皮货。\n雨把叫卖声压得很低。一个背弓的老猎户坐在屋檐下擦拭箭簇，货郎的推车上，药水瓶排成整齐的一列。","npcs":[{"name":"货郎","role":"赶在雨前收摊的小贩"},{"name":"老猎户哈克","role":"灰岭镇最好的猎手"}],"exits":[{"d":"n","to":"grayridge_forge","label":"镇北 · 铁匠铺","lock":""},{"d":"s","to":"grayridge_well","label":"镇南 · 古井","lock":""},{"d":"e","to":"grayridge_gate","label":"回镇口","lock":""}],"tags":{"shop":true},"roam":"","major":true,"x":-1,"y":-1},{"id":"grayridge_forge","name":"灰岭铁匠铺","ch":"pro","sub":"暮雨投宿","brief":"炉火正红的铁匠铺。锤声一下一下，敲得极稳。","lore":"铺子不大，铁砧、风箱、半墙挂着的锄头镰刀，把屋子挤得只剩一条走道。炉膛里的炭火烧得正红，把雨水气烘出一层暖融融的白雾。\n老铁匠背对着门抡小锤，一下一下，敲得极稳。听见门响，他头也不回：「门边条凳，坐。进来的都是客，烤烤火再走。」","npcs":[{"name":"老铁匠佟叔","role":"灰岭镇唯一的铁匠，也是唯一还开着的铺子"}],"exits":[{"d":"s","to":"grayridge_street","label":"出门 · 回集市","lock":""}],"tags":{"forge":true},"roam":"","major":true,"x":-1,"y":-4},{"id":"grayridge_well","name":"灰岭古井","ch":"pro","sub":"暮雨投宿","brief":"井水黑得像墨的古井。乌鸦沿井沿排成一排，齐齐低着头。","lore":"老井台蹲在街尾，辘轳的麻绳冻在架子上。井水黑得像一整块凝住的墨，雨点落进去，连涟漪都是灰的。\n几只乌鸦沿着井沿一字排开，鸦首齐齐低向井口，一声不叫。","npcs":[{"name":"老掘客甃叔","role":"掘客行会 · 灰岭分班"}],"exits":[{"d":"n","to":"grayridge_street","label":"回集市","lock":""}],"tags":{"dungeon":"井底 · 无回廊"},"roam":"","major":true,"x":-1,"y":0},{"id":"inn_hall","name":"黑鸦旅店 · 大堂","ch":"pro","sub":"暮雨投宿","brief":"炉火、麦酒味，与那只晃荡的乌鸦木牌。","lore":"炉火噼啪作响。屋里弥漫着麦酒、湿羊毛和烤肉的气息。独眼的店主在吧台后擦拭酒杯，几个赶车的脚夫压低声音掷着骰子。\n角落里，一个灰袍老者独自坐着，面前一杯酒纹未动。他抬起头，目光越过火光，正落在你的剑柄上——像是在确认什么。\n墙上的乌鸦木牌被穿堂风吹得轻轻摇晃，吱呀，吱呀。","npcs":[{"name":"独眼店主","role":"黑鸦旅店的主人"},{"name":"灰袍老者","role":"自称“塞德里克”的游学贤者"},{"name":"常客老歪","role":"黑鸦旅店的酒鬼 · 跑过江湖的脚夫"}],"exits":[{"d":"s","to":"grayridge_gate","label":"出门 · 镇口","lock":""},{"d":"up","to":"inn_room","label":"上楼 · 客房","lock":""},{"d":"down","to":"inn_cellar","label":"下 · 地窖","lock":""}],"tags":{},"roam":"","major":true,"x":0,"y":-1},{"id":"inn_cellar","name":"黑鸦旅店 · 地窖","ch":"pro","sub":"暮雨投宿","brief":"成排的酒桶与灰帘似的蛛网。墙上的抓痕新鲜得刺眼。","lore":"烛光只够照亮三步。成排的酒桶贴墙立着，蛛网在桶耳间结成一挂一挂的灰帘。\n最里侧的酒架后面，墙砖上留着几道新鲜的抓痕——划痕很深，是从墙的「里面」抓出来的。墙角塌开一道仅容一只猫钻过的洞，黑洞洞的，看不见底。","npcs":[],"exits":[{"d":"up","to":"inn_hall","label":"回大堂","lock":""}],"tags":{},"roam":"","major":false,"x":-1,"y":1},{"id":"inn_room","name":"黑鸦旅店 · 客房","ch":"pro","sub":"子夜惊变","brief":"狭小的客房，窗缝里漏进楼下的炉火光。","lore":"一间狭小的客房。床铺算不上干净，但今夜，它是方圆十里最接近「家」的东西。","npcs":[],"exits":[{"d":"down","to":"inn_hall","label":"下楼 · 大堂","lock":""}],"tags":{"rest":"免费"},"roam":"","major":false,"x":0,"y":-2},{"id":"south_road","name":"南下古道 · 荒废烽燧","ch":"p1","sub":"小节一 · 南下古道","brief":"荒草没膝的古道。半塌的烽燧下，农户的锅里咕嘟作响。","lore":"古道沿着山脚向南蜿蜒。官道年久失修，车辙里长满了齐膝的荒草，唯有路边一座半塌的烽燧还立着，像一位不肯离岗的老兵。\n烽燧下的背风处，蜷着一小群裹着铺盖的农户，锅里的糊糊咕嘟作响。他们看见你的剑，下意识地把孩子往身后拢了拢。","npcs":[{"name":"逃难的老农赵老汉","role":"烽燧下避难的农户"}],"exits":[{"d":"n","to":"grayridge_gate","label":"回灰岭镇","lock":""},{"d":"s","to":"forest_cross","label":"南 · 林中岔路","lock":""},{"d":"e","to":"white_spring","label":"东 · 碎石坡下","lock":""},{"d":"w","to":"stone_ford","label":"西 · 溪谷断桥","lock":""},{"d":"se","to":"charcoal_kiln","label":"东南 · 炭窑棚","lock":""}],"tags":{"save":true,"wild":true},"roam":"雾林狼群","major":true,"x":0,"y":1},{"id":"charcoal_kiln","name":"烧炭人的窑棚","ch":"p1","sub":"小节一 · 南下古道","brief":"古道沟底的炭窑。塌膛的窑口黑敞着，只有一座囫囵的窑，窑口冷着。","lore":"沟底支着三座泥窑，两座已经塌了半边，窑膛里积着发黑的雨水。只有最里那座窑还囫囵个儿——窑棚底下，一个瘸腿的老汉正对着熄透的窑口发呆。\n塌膛的窑口黑洞洞地敞着。风从膛底灌上来，带着一股湿毛皮的腥臊——有活物把家安在了窑底下。\n棚梁上挂着成捆的松柴，都湿得能拧出水来。老汉的草鞋烂了半只，用麻绳草草绑着。","npcs":[{"name":"炭夫邝伯","role":"守着最后一座活窑的老炭夫"}],"exits":[{"d":"nw","to":"south_road","label":"回 · 南下古道","lock":""}],"tags":{"dungeon":"炭窑 · 塌膛兽窠","wild":true},"roam":"雾林狼群","major":true,"x":1,"y":2},{"id":"white_spring","name":"白花泉","ch":"p1","sub":"小节一 · 南下古道","brief":"开满白花的浅泉。花圈内侧留着一小片避开的空地。","lore":"古道东侧的碎石坡下，藏着一眼浅泉。泉边开满不知名的白色小花，四季不谢——逃难的农户没骗人：认准开白花的泉眼，毒不死人。\n泉水清得能数清底下的卵石。奇怪的是，泉边那圈白花的内侧，有一小片谁也不肯去的空地——像是有什么东西贴着地皮走过，花们都避着那里开。","npcs":[],"exits":[{"d":"s","to":"old_quarry","label":"南 · 运石古道","lock":""},{"d":"w","to":"south_road","label":"回南下古道","lock":""}],"tags":{"rest":"免费"},"roam":"","major":false,"x":1,"y":0},{"id":"stone_ford","name":"石桥渡","ch":"p1","sub":"小节一 · 南下古道","brief":"断桥与湍溪。瘸腿的守渡人正在补船。","lore":"古道在这里被一条湍溪拦腰截断。原先的五孔石桥塌了三孔，桥身歪进水里，只剩靠岸的两孔还勉强站着。\n溪边搭着一间窝棚，一个瘸腿汉子正在补船——左腿的裤管空荡荡地挽着结。他手边立着根磨得发亮的长篙，见你看过来，扬了扬下巴：「过溪？坐船。」","npcs":[{"name":"守渡人吴钩","role":"石桥渡的守渡人 · 老兵"}],"exits":[{"d":"n","to":"fern_gully","label":"北 · 溪谷小径","lock":""},{"d":"e","to":"south_road","label":"回南下古道","lock":""}],"tags":{"rest":"2金币"},"roam":"","major":true,"x":-2,"y":0},{"id":"old_quarry","name":"荒石料场","ch":"p1","sub":"小节一 · 南下古道","brief":"三百年前的圣殿采石场。剖面根部的石缝通着一处更老的窟，半座没有脸的先王像立在棚前。","lore":"白花泉再往南，山体被人工剖开一大片——三百年前，圣殿的石料就是从这道剖面上采下去的。凿痕整齐得吓人，一排排码进山骨里。\n剖面的根部裂着一道尺把宽的石缝，缝口压着几根条石。条石内侧凿着拉手——当年凿穿这层石头的人，给自己留了退路。\n料场深处搭着一间石板棚，棚前立着半座没完工的石像：先王的身形、合掌的手势，偏偏没有脸。","npcs":[{"name":"老石匠莫大","role":"守着采石场的最后一位石匠"}],"exits":[{"d":"n","to":"white_spring","label":"回白花泉","lock":""}],"tags":{"dungeon":"料场 · 无面石龛"},"roam":"雾林狼群","major":true,"x":1,"y":1},{"id":"forest_cross","name":"林中岔路","ch":"p1","sub":"小节二 · 迷雾森林","brief":"岔路口。西面林道宽阔，东面小径隐秘，北面雾色更深。","lore":"黎明把你和古图一起晒醒。晨雾未散的林缘，露水打湿你的靴子。怀中的「晨曦之痕」随着你的心跳微微发烫，像一颗借来的心脏。\n羊皮纸上，朱砂标出的小径蜿蜒着钻进「迷雾森林」四个古字。古图在岔路口分出两支：左边是宽阔的林道，据说有行商往来；右边是隐秘小径，古图上用小字注着「近，而险」。","npcs":[],"exits":[{"d":"n","to":"dusk_camp","label":"北 · 森林深处","lock":""},{"d":"s","to":"grayridge_gate","label":"回灰岭镇","lock":""},{"d":"e","to":"forest_deep","label":"东 · 隐秘小径","lock":""},{"d":"w","to":"forest_road","label":"西 · 林道","lock":""},{"d":"ne","to":"waystone_glade","label":"东北 · 立石空地","lock":""},{"d":"nw","to":"hermit_hut","label":"西北 · 篱笆炊烟","lock":""}],"tags":{"save":true,"wild":true},"roam":"雾林狼群","major":true,"x":-2,"y":-2},{"id":"forest_road","name":"林道 · 商队歇脚处","ch":"p1","sub":"小节二 · 迷雾森林","brief":"鸦羽色的货车停在空地中央，乌鸦歪头盯着你。","lore":"林道旁的空地上停着一辆漆成鸦羽色的货车。车前坐着个兜帽人，肩头蹲着一只货真价实的乌鸦，正歪头打量你。\n「早上好啊，揣着符文赶路的客人。」兜帽下的声音听不出男女，「叫我渡鸦就行。什么都卖，价格公道——童叟无欺，坟头不欠。」\n你并未告诉他你怀里有符文。你很确定。","npcs":[{"name":"渡鸦","role":"来历不明的行商"}],"exits":[{"d":"n","to":"crow_ridge","label":"北 · 缓坡枯林","lock":""},{"d":"e","to":"forest_cross","label":"回岔路口","lock":""},{"d":"w","to":"mist_lake","label":"西 · 水汽弥漫处","lock":""}],"tags":{"shop":true,"wild":true},"roam":"","major":true,"x":-3,"y":-3},{"id":"crow_ridge","name":"鸦眠坡","ch":"p1","sub":"小节二 · 迷雾森林","brief":"枯桦如林的缓坡，枝头蹲满进出的乌鸦。","lore":"林道在这里拱起一道光秃的缓坡，坡上立着几十棵枯死的桦树，每一根枝桠上都蹲着乌鸦。\n白日里，鸦群一茬一茬起飞，全都朝着同一个方向去；入夜后，又一群一群落回来。猎户们都管这里叫「鸦眠坡」——乌鸦睡觉的地方，却总望着什么醒着的东西。","npcs":[],"exits":[{"d":"s","to":"forest_road","label":"回林道","lock":""}],"tags":{},"roam":"雾鸦群","major":true,"x":-4,"y":-4},{"id":"forest_deep","name":"隐秘小径","ch":"p1","sub":"小节二 · 迷雾森林","brief":"浓雾中的小径。苔藓吸走了所有脚步声。","lore":"小径很快被浓雾吞没。古树把天空割成一条条灰绿的缝隙，你的脚步声被苔藓吸走，安静得能听见自己的心跳。\n雾里飘着细语似的声响——起初你以为是风。","npcs":[],"exits":[{"d":"n","to":"dusk_camp","label":"北 · 谷地方向","lock":""},{"d":"s","to":"old_shrine","label":"南 · 老树根间","lock":""},{"d":"e","to":"hunter_lodge","label":"东 · 半塌的猎屋","lock":""},{"d":"w","to":"forest_cross","label":"回岔路口","lock":""},{"d":"sw","to":"fern_gully","label":"西南 · 蕨语谷地","lock":""}],"tags":{"treasure":"哥布林的藏宝图","wild":true},"roam":["wolves","wraith"],"major":true,"x":-1,"y":-2},{"id":"mist_lake","name":"雾泽湖畔","ch":"p1","sub":"小节二 · 迷雾森林","brief":"沉在雾里的湖。蓑衣老者坐在艇头，长篙横膝。","lore":"林道在这里沉进一片死寂的湖水。雾贴着水面走，湖心看不见对岸，只有几根枯木桩从水里探出头来。\n岸边拴着一条旧划艇。艇头坐着一个蓑衣老者，长篙横在膝上——你看不清他的脸，因为雾在他坐着的地方，格外浓。\n雾浓得反常。你盯着看了半晌，才发觉哪里不对：那蓑衣人坐着的艇头下，竟看不出有影子。","npcs":[],"exits":[{"d":"n","to":"lake_islet","label":"渡湖 · 湖心洲","lock":"老船夫的划艇纹丝不动——湖上的规矩，要先付船钱。"},{"d":"s","to":"lakeside_marsh","label":"南 · 苇荡深处","lock":""},{"d":"e","to":"forest_road","label":"回林道","lock":""},{"d":"w","to":"reed_flats","label":"西 · 苇花滩","lock":""}],"tags":{},"roam":"","major":true,"x":-4,"y":-3},{"id":"lake_islet","name":"雾泽湖心洲","ch":"p1","sub":"小节二 · 迷雾森林","brief":"枯藤与歪脖树的小洲。半条破船残骸旁压着一片刻字船板。","lore":"小洲不大，枯藤缠着几棵歪脖树。洲心沉着半条破船的残骸，船身裂开的方向像是被什么东西从内部撞开的。\n残骸旁立着一座矮矮的石冢，没有碑名，只压着一片船板。船板上的刻痕被人反复描过很多遍：「同行七人，先行一步。」","npcs":[],"exits":[{"d":"s","to":"mist_lake","label":"回湖畔","lock":""}],"tags":{},"roam":"","major":true,"x":-5,"y":-5},{"id":"reed_flats","name":"湖西 · 苇花滩","ch":"p1","sub":"小节二 · 迷雾森林","brief":"湖西的苇花滩。老渔婆坐在船板上搓网线，螺蛳在木盆里吐泡。","lore":"雾泽湖在这里拐进一大片苇荡。芦苇密得插不进手，风一过，苇花翻起白茫茫的浪，把湖上的雾都推得退了半步。\n滩头晾着几张补了又补的旧渔网，一位老渔婆坐在船板上，就着一双巧手搓网线。脚边的木盆里，螺蛳吐着水泡。","npcs":[{"name":"晒网的蒲婶","role":"苇花滩上住了四十年的渔婆"}],"exits":[{"d":"e","to":"mist_lake","label":"回 · 雾泽湖畔","lock":""}],"tags":{},"roam":"雾中魅影","major":false,"x":-5,"y":-3},{"id":"lakeside_marsh","name":"湖畔沼泽","ch":"p1","sub":"小节二 · 迷雾森林","brief":"芦苇沼泽与朽栈道。苇荡深处蹲着个小小的斗笠身影。","lore":"雾泽湖的水从南岸漫出来，泡成一片芦苇沼泽。苇秆高过人头，风一过，整片苇荡便压低了嗓子窃窃私语。\n水洼之间横着伐木人搭的旧栈道，朽得厉害，踩一步晃三晃。苇荡深处，一个戴斗笠的小小身影蹲在水边，一动不动。","npcs":[{"name":"渔童阿满","role":"蹲在苇荡里钓鱼的小孩"}],"exits":[{"d":"n","to":"mist_lake","label":"回雾泽湖畔","lock":""},{"d":"s","to":"fern_gully","label":"南 · 蕨语谷地","lock":""}],"tags":{},"roam":"雾中魅影","major":false,"x":-3,"y":-2},{"id":"fern_gully","name":"蕨语谷","ch":"p1","sub":"小节二 · 迷雾森林","brief":"蕨草夹道的溪谷。风一过，满谷都是悄悄话。","lore":"溪谷在这里收窄，两侧的坡上长满齐肩的蕨草。风从谷口灌进来，蕨叶彼此摩挲，发出一阵阵像说悄悄话的窸窣声。\n老辈人说，这谷里的低语是迷路人的怨气在找话搭——听清一个字的，就再也走不出去了。","npcs":[],"exits":[{"d":"n","to":"lakeside_marsh","label":"北 · 湖畔沼泽","lock":""},{"d":"ne","to":"forest_deep","label":"东北 · 隐秘小径","lock":""},{"d":"sw","to":"stone_ford","label":"西南 · 石桥渡","lock":""}],"tags":{},"roam":["wolves","wraith"],"major":false,"x":-2,"y":-1},{"id":"old_shrine","name":"林中古祠","ch":"p1","sub":"小节二 · 迷雾森林","brief":"被老树根系环抱的小石祠。祠内一尘不染，供箱擦得发亮。","lore":"一座小小的石祠蹲在老树根系之间，苔藓把飞檐啃成了青灰色。祠门歪着，里面供着一尊合掌的石像——先王的模样，脸被岁月磨平了。\n奇怪的是，祠内一尘不染，供箱的铜锁擦得发亮。荒废的林子深处，这间小祠像被一双看不见的手日日打扫。\n供台前的香灰积得厚实，却被拨出一道道新鲜的指痕——三百年了，还有人记得来上供。","npcs":[],"exits":[{"d":"n","to":"forest_deep","label":"回隐秘小径","lock":""},{"d":"w","to":"mossy_dell","label":"西 · 软苔谷地","lock":""}],"tags":{},"roam":"","major":true,"x":1,"y":-2},{"id":"hunter_lodge","name":"废弃猎屋","ch":"p1","sub":"小节二 · 迷雾森林","brief":"半塌的猎屋。桌上扣着半碗发霉的粥，壁炉冷了很久。","lore":"猎屋的主人们似乎走得很急：桌上扣着半碗发霉的粥，墙上还挂着一张风干的兽皮。\n壁炉边散落着猎户的遗物，屋子角落里，一张熊皮盖着什么东西。","npcs":[],"exits":[{"d":"n","to":"watchtower_stand","label":"北 · 林缘高地","lock":""},{"d":"w","to":"forest_deep","label":"回隐秘小径","lock":""}],"tags":{},"roam":"","major":false,"x":1,"y":-4},{"id":"watchtower_stand","name":"高脚瞭望塔","ch":"p1","sub":"小节二 · 迷雾森林","brief":"猎户的高脚木塔。梯子抽在半空，柱上有爪痕。","lore":"猎户们在林缘的高地上架起的一座高脚木塔：四根独柱撑起一间小屋，梯子抽在半空——防的不是野兽，是会学人开门的野兽。\n塔顶的瞭望口正对着东北方向的山脊。塔柱上留着几道新鲜的抓痕，深可入木。","npcs":[],"exits":[{"d":"s","to":"hunter_lodge","label":"回废弃猎屋","lock":""}],"tags":{},"roam":"雾林狼群","major":false,"x":1,"y":-5},{"id":"waystone_glade","name":"指路石林","ch":"p1","sub":"小节二 · 迷雾森林","brief":"林中的立石空地。行旅把朝东的石面摸得发亮。","lore":"林间忽然让开一片空地。十几块两人高的立石按着说不出的章法排开，石身爬满青苔，唯独朝东的那几面被行旅摸得发亮。\n最大的一块立石上刻着许多道深浅不一的刻痕——像字，又像行旅一辈一辈往上面添的。","npcs":[],"exits":[{"d":"sw","to":"forest_cross","label":"回 · 林中岔路","lock":""}],"tags":{},"roam":"雾林狼群","major":false,"x":0,"y":-4},{"id":"hermit_hut","name":"采药人小屋","ch":"p1","sub":"小节二 · 迷雾森林","brief":"药圃与干药草的香气。老婆婆在屋檐下捣药。","lore":"篱笆围着一小片药圃，木屋的烟囱冒着细烟。屋檐下挂满成束的干药草，风一过，满院子都是清苦的香气。\n一个背驼得像张弓的老婆婆正蹲在菜畦边，头也不抬：「站在雾里做什么？进来，炉子上有热水。」","npcs":[{"name":"采药人玛戈","role":"雾林边缘最后的采药人"}],"exits":[{"d":"w","to":"bee_clearing","label":"西 · 林间蜂场","lock":""},{"d":"se","to":"forest_cross","label":"回岔路口","lock":""}],"tags":{"rest":"3金币","save":true},"roam":"","major":true,"x":-2,"y":-5},{"id":"bee_clearing","name":"林间蜂场","ch":"p1","sub":"小节二 · 迷雾森林","brief":"老橡树下的蜂场。大半蜂箱空了，蜂声稀稀拉拉。","lore":"采药人小屋以西是一片洒满碎金的林间空地：十几只木蜂箱错落在老橡树下，蜂声嗡嗡的，像一锅温着的小米粥。\n蜂场却显出一种奇怪的冷清——大半蜂箱的巢门空着，蛛网结在了门口。只剩两只箱子还热闹。","npcs":[{"name":"养蜂人纪老爹","role":"雾林里最后一个养蜂人"}],"exits":[{"d":"s","to":"mossy_dell","label":"南 · 软苔谷地","lock":""},{"d":"e","to":"hermit_hut","label":"回采药人小屋","lock":""}],"tags":{},"roam":"","major":false,"x":-3,"y":-4},{"id":"mossy_dell","name":"苔藓谷","ch":"p1","sub":"小节二 · 迷雾森林","brief":"软苔覆盖的谷洼。老栎树洞里嗡嗡作响，白鹇鸟跳来跳去。","lore":"谷地往下沉成一泓软苔的洼地，苔藓厚得能没过脚踝。雾到了这里像被吸进绒布里，连声音都跟着软了下来。\n洼地正中蹲着一株中空的老栎树，树洞黑黢黢的，却传出嗡嗡的、像念经一样的蜂鸣。一只白鹇鸟正在苔藓上跳来跳去，对谁都不怕。","npcs":[],"exits":[{"d":"n","to":"bee_clearing","label":"北 · 林间蜂场","lock":""},{"d":"e","to":"old_shrine","label":"东 · 老树根间","lock":""}],"tags":{"rest":"免费"},"roam":"","major":false,"x":-2,"y":-3},{"id":"dusk_camp","name":"黄昏营地","ch":"p1","sub":"小节二 · 迷雾森林","brief":"背风的岩坡，篝火的余烬还温着。","lore":"背风的岩坡下，一圈烧剩的篝火。这里是穿越雾林前最后的落脚点。","npcs":[],"exits":[{"d":"n","to":"pilgrim_path","label":"北 · 朝圣古道","lock":"雾林深处溪声渐近……（先留意周围的动静）"},{"d":"s","to":"forest_cross","label":"回岔路口","lock":""},{"d":"e","to":"logger_camp","label":"东 · 谷地伐木场","lock":""}],"tags":{"rest":"免费","save":true},"roam":"","major":true,"x":-1,"y":-3},{"id":"logger_camp","name":"湮没的伐木场","ch":"p1","sub":"小节二 · 迷雾森林","brief":"废弃的伐木场。橡树桩上刻满记数，工具散了一地。","lore":"谷地东侧是一片伐木人废弃的营地：贮木架塌了一半，锯台上的圆锯锈成了一朵褐色的花，一斧没砍完的橡树桩上，密密麻麻全是记数的刻痕。\n逃跑的痕迹很新，收拾的痕迹没有——工具散了一地，像是人们砍到一半，忽然听见了什么，扔下一切就走了。","npcs":[],"exits":[{"d":"w","to":"dusk_camp","label":"回黄昏营地","lock":""},{"d":"ne","to":"berry_thicket","label":"东北 · 向阳果坡","lock":""}],"tags":{},"roam":"","major":true,"x":0,"y":-3},{"id":"berry_thicket","name":"浆果坡","ch":"p1","sub":"小节二 · 迷雾森林","brief":"向阳的浆果坡。木牌上的老规矩：只摘三成。","lore":"伐木场以东的向阳坡上，灌木丛密得插不进手，枝头挂满熟透的浆果，红得发紫，甜香老远就闻得到。\n灌木丛里错落钉着一排小木牌，是猎户们的记号：浆果管够，但每样只许摘三成——「给鸟留冬，给人留来年」。","npcs":[],"exits":[{"d":"s","to":"watchtower_stand","label":"南 · 高脚瞭望塔","lock":""},{"d":"w","to":"logger_camp","label":"回伐木场","lock":""}],"tags":{},"roam":"","major":false,"x":0,"y":-6},{"id":"pilgrim_path","name":"朝圣古道","ch":"p1","sub":"小节三 · 符文圣殿","brief":"被草鞋磨温的石板朝圣路。路旁的神龛大多熄了灯。","lore":"出了雾林，一条被千万双草鞋磨得温润的石板路顺着山势爬升。路旁每隔一里便有一座小小的神龛，龛里的长明灯大多灭了，龛沿的凹槽里积满香灰。\n三百年前，朝圣的人就是踩着这条路，一路诵着那句古谚上山的。路边的断碑上还认得出半句：「……尔当于何处寻吾」。","npcs":[{"name":"断腿的香客唐九","role":"朝圣路上摔断了腿的老香客"}],"exits":[{"d":"n","to":"temple_foot","label":"北 · 圣殿石阶","lock":""},{"d":"s","to":"dusk_camp","label":"回黄昏营地","lock":""}],"tags":{"wild":true},"roam":"雾林狼群","major":true,"x":2,"y":0},{"id":"temple_foot","name":"圣殿石阶","ch":"p1","sub":"小节三 · 符文圣殿","brief":"千级石阶尽头，金色穹顶静静反着光。","lore":"千级石阶自雾海中浮起，尽头是一座半嵌入山体的宏伟圣殿：金色的穹顶，风化的立柱，门楣上先王的合掌纹章。\n三百年的荒废没能夺走它的庄严。石阶两侧的石兽灯柱里，竟还有金色的光在明灭——像是沉睡的心跳。\n艾莉娅仰头望着穹顶，轻声说：「三百年了。它还在等人。」","npcs":[],"exits":[{"d":"n","to":"lamp_court","label":"登上 · 石兽灯庭","lock":""},{"d":"s","to":"pilgrim_path","label":"下山 · 朝圣古道","lock":""},{"d":"w","to":"orchard_terrace","label":"西 · 果园梯田","lock":""},{"d":"se","to":"spur_fork","label":"东北 · 北下山道","lock":"先完成圣殿中的试炼"}],"tags":{"save":true},"roam":"","major":true,"x":5,"y":-1},{"id":"lamp_court","name":"石兽灯庭","ch":"p1","sub":"小节三 · 符文圣殿","brief":"七对石兽灯柱的灯庭。东侧三对暗着，柱身有「睁眼」刻痕。","lore":"最后一段石阶尽头是一座宽阔的灯庭：七对石兽灯柱分列两旁，兽背上驮着灯盏，一路排向圣殿正门。\n大多灯柱里还有金光在明灭。唯独东侧三对暗着——灯柱上多了几道不该存在的刻痕，一只细长的「眼睛」，被硬生生刻进石兽的额头。","npcs":[],"exits":[{"d":"n","to":"temple_gate","label":"走向圣殿大门","lock":""},{"d":"s","to":"temple_foot","label":"退回石阶","lock":""},{"d":"w","to":"guest_hall","label":"西 · 低矮石屋","lock":""}],"tags":{"save":true},"roam":"","major":true,"x":5,"y":-2},{"id":"orchard_terrace","name":"荒废的果园梯田","ch":"p1","sub":"小节三 · 符文圣殿","brief":"石垒梯田上的荒废果园。稻草人不知何时换了方向。","lore":"圣殿石阶西侧的山坡上，一层层石垒的梯田顺着山势铺下来，栽满果树——僧侣们的果园，荒了三百年，树却没人管地活着，枝头挂满果子。\n梯田正中立着一个戴斗笠的稻草人，破袈裟当衣，木勺当手。你分明记得，刚才经过时，它背对着你——现在，它正对着你来的方向。","npcs":[],"exits":[{"d":"e","to":"temple_foot","label":"回圣殿石阶","lock":""}],"tags":{},"roam":"荆棘蔓灵","major":false,"x":2,"y":-1},{"id":"guest_hall","name":"香客寮遗址","ch":"p1","sub":"小节三 · 符文圣殿","brief":"塌了大半的香客寮。唯一干净的小屋里供着新香，老妇在擦门槛。","lore":"灯庭西侧有一排低矮的石屋，是旧时接待朝圣者的香客寮。屋顶塌了大半，唯独最东头一间收拾得干干净净，门口的小龛里供着一尊合掌石像，龛前的香灰还新。\n一位鬓发全白的老妇正跪在小龛前，一下一下，擦拭着早已看不出颜色的门槛。","npcs":[{"name":"老香客素娥","role":"守着香客寮小龛的老妇"}],"exits":[{"d":"e","to":"lamp_court","label":"回石兽灯庭","lock":""}],"tags":{},"roam":"","major":false,"x":1,"y":-3},{"id":"temple_gate","name":"圣殿大门","ch":"p1","sub":"小节三 · 符文圣殿","brief":"十丈高门，三枚符文泛着微光。石碑上古谚沉默。","lore":"大殿正门高达十丈，门上三枚巨大的符文泛着微光：晨曦、星辰、深渊。\n门前的石碑上刻着古谚，艾莉娅逐字译出：「吾随最后一缕光沉眠，尔当于何处寻吾？」\n三枚符文静静等你按落。选错的人，据说都被门「吐」了出去——运气好的，才只是被吐出去。","npcs":[],"exits":[{"d":"n","to":"temple_hall","label":"进入圣殿","lock":"巨门紧闭。三枚符文在等你按落。"},{"d":"s","to":"lamp_court","label":"退回灯庭","lock":""}],"tags":{},"roam":"","major":true,"x":5,"y":-3},{"id":"temple_hall","name":"圣殿大殿","ch":"p1","sub":"小节三 · 符文圣殿","brief":"七座熄灭的祭坛如七星拱月。索恩抱着巨斧立在坛前。","lore":"大殿深处，七座熄灭的符文祭坛如七星拱月。祭坛前，一个满颊红须的矮人身影豁然起身，巨斧拄地，声如洪钟——\n「站住！圣殿禁地，闲人——」他看清你掌心的晨曦之痕，声音卡住了。斧头「当」地拄稳，老人似的沉默了好一会儿。\n「……三百年了。」他抹了把脸，「俺叫索恩·铁须。铁须氏守着这座殿，守到只剩俺一个。小子——你带来的那点光，是这七座坛子三百年里见过的第一缕晨曦。」\n「重燃七印？哈！好大的口气。俺喜欢。」巨斧一挥指向大殿深处，「三重试炼：勇气、智慧、心灵。三关全过，晨曦祭坛自会认你。过不去的……山下的坟场里有一半是试炼送下来的好汉。」","npcs":[{"name":"索恩·铁须","role":"符文圣殿守殿人 · 铁须氏族最后的矮人"}],"exits":[{"d":"s","to":"temple_gate","label":"退出大门","lock":""},{"d":"w","to":"temple_cloister","label":"西 · 圣殿回廊","lock":""}],"tags":{},"roam":"","major":true,"x":5,"y":-4},{"id":"temple_cloister","name":"圣殿回廊 · 僧舍废墟","ch":"p1","sub":"小节三 · 符文圣殿","brief":"环形回廊与坍塌的僧舍。铁炉早已冷却。","lore":"环形回廊拱卫着大殿，廊柱上的彩绘在昏暗里只剩下模糊的轮廓。两侧的僧舍大多塌了顶，坍砖与尘土间，还散落着三百年来无人认领的遗物。\n角落里立着一座冷了的铁炉——铁须氏的守殿人，就住在这条回廊里，一代又一代。","npcs":[],"exits":[{"d":"n","to":"bell_stump","label":"北 · 塔影荒草","lock":""},{"d":"e","to":"temple_hall","label":"回大殿","lock":""},{"d":"down","to":"temple_crypt","label":"下 · 地宫石阶","lock":""}],"tags":{},"roam":"","major":true,"x":4,"y":-4},{"id":"temple_crypt","name":"圣殿地宫 · 守殿人寝陵","ch":"p1","sub":"小节三 · 符文圣殿","brief":"历代守殿人的寝陵。烛泪积成的塔还带着微温。","lore":"石阶尽头是一座低矮的穹顶寝陵。历代守殿人的石椁沿墙排开，椁盖上刻着同一句铭文：「火未熄，人不散。」\n最深处的一具石椁格外庄重，椁盖上按仪仗陈放着一柄长剑，剑身的经文在火把光里泛着微金——那是历代守殿人传给继任者的「咏祭礼剑」。\n寝陵正中的地面上，烛泪积成了小小的一座塔。三百年没人来了，烛泪却还像是新的。","npcs":[],"exits":[{"d":"up","to":"temple_cloister","label":"回圣殿回廊","lock":""}],"tags":{},"roam":"","major":true,"x":4,"y":-1},{"id":"bell_stump","name":"钟塔残基","ch":"p1","sub":"小节三 · 符文圣殿","brief":"塌了大半的钟塔。半口古钟斜嵌在瓦砾里，钟口朝天。","lore":"回廊尽头，一座塌了大半的钟塔伏在荒草里。塔身的裂口像一道没缝上的伤，半口青铜古钟斜嵌在瓦砾中，钟口朝天，接了三百年的雨。\n塔基上绕着一圈枯朽的绳痕——有人试过把这口钟弄倒、弄碎，或者弄哑。绳索换了三次，钟还在。","npcs":[],"exits":[{"d":"s","to":"temple_cloister","label":"回圣殿回廊","lock":""},{"d":"w","to":"temple_spring","label":"西 · 山壁石窟","lock":""}],"tags":{},"roam":"","major":true,"x":4,"y":-5},{"id":"temple_spring","name":"不冻泉石窟","ch":"p1","sub":"小节三 · 符文圣殿","brief":"山壁石窟里的细泉。三百年不冻，石槽沿口摸出了包浆。","lore":"钟塔残基再往西，山壁向内凹成一个石窟。一泓细泉从石缝里渗出来，滴进一方人工凿出的石槽，槽沿刻着两个字：「不冻」。\n雾海之上的圣殿山滴水成冰，唯独这眼泉三百年不冻。石槽的沿口，被一只只手掌摸出了温润的包浆。","npcs":[],"exits":[{"d":"e","to":"bell_stump","label":"回钟塔残基","lock":""}],"tags":{},"roam":"","major":false,"x":2,"y":-5},{"id":"temple_altar","name":"晨曦祭坛","ch":"p1","sub":"小节四 · 晨曦重燃","brief":"坛顶晶石漆黑如夜，随你怀中的碎片一明一灭。","lore":"七座祭坛之首。坛顶的晶石漆黑如夜，正随着你怀中符文碎片的悸动，一明，一灭。","npcs":[],"exits":[{"d":"s","to":"temple_hall","label":"回到大殿","lock":""}],"tags":{"seal":"晨曦之印","altar":true},"roam":"","major":true,"x":3,"y":-5},{"id":"spur_fork","name":"霜脊山北麓 · 岔路","ch":"p2","sub":"小节一 · 霜脊山道","brief":"山风呼啸的岔路。西面是白霜隘口，东面通官道驿镇，北面官道直达白石城。","lore":"三日后，霜脊山北麓。\n去白石城有两条路：官道平坦，经山脚的驿镇补给后再走两天；白霜隘口陡峭直近，一天半可到——但隘口近来不太平，逃兵和山匪把那里当成了自家院子。\n怀中，晨曦符文的光与心跳同频；艾莉娅的星图上，白石城的标记旁画着一座细高的塔。\n「星塔，」她说，「星辰之印就供在塔顶的观星台上。」","npcs":[],"exits":[{"d":"n","to":"north_road","label":"北 · 官道","lock":""},{"d":"s","to":"temple_foot","label":"回圣殿山道","lock":""},{"d":"e","to":"road_town","label":"东 · 官道驿镇","lock":""},{"d":"w","to":"frost_pass","label":"西 · 白霜隘口","lock":""}],"tags":{"save":true,"wild":true},"roam":"山匪喽啰","major":true,"x":6,"y":1},{"id":"road_town","name":"官道驿镇","ch":"p2","sub":"小节一 · 霜脊山道","brief":"热闹的驿镇。酒旗招摇，渡鸦的货箱就摊在老位置。","lore":"驿镇不大，却热闹。南来北往的脚夫、猎户和佣兵在街上穿行，酒旗在风里招摇。\n你们刚寻了张桌子坐下，一个熟悉的兜帽身影便拎着货箱在对面落了座。\n「又见面了，符文客人。」渡鸦把货箱摊开，琥珀色的药水瓶排得整整齐齐，「北边的消息一只乌鸦先知道。要不要听听？」\n索恩的手按上了斧柄，艾莉娅却按住了他。这个人……总在他们需要的时候出现。","npcs":[{"name":"骰子老板娘","role":"驿镇赌摊的主人"},{"name":"疤脸酒客","role":"驿镇酒摊的老油子 · 南北消息灵通"},{"name":"渡鸦","role":"来历不明的行商"}],"exits":[{"d":"n","to":"north_road","label":"北 · 官道","lock":""},{"d":"s","to":"shrine_pass","label":"南 · 风口山神祠","lock":""},{"d":"e","to":"dry_gully","label":"东 · 镇东旱沟","lock":""},{"d":"w","to":"spur_fork","label":"回山麓岔路","lock":""}],"tags":{"hub":true,"shop":true,"rest":"5金币"},"roam":"","major":true,"x":7,"y":1},{"id":"dry_gully","name":"旱沟 · 说书人的窝棚","ch":"p2","sub":"小节一 · 霜脊山道","brief":"旱沟底的说书人窝棚。盲翁的手指在膝盖上跟着官道的车马敲拍子。","lore":"官道绕过的这道旱沟有两人深。沟底的窝棚是用驿亭的废料搭的，椽子上还挂着半面烧焦的驿旗。\n棚口支着一副盲翁的竹杖，棚里那位围着旧毡毯坐着，眼皮耷拉着，耳朵却朝着官道——每有车马过，他的手指就在膝盖上跟着敲拍子。","npcs":[{"name":"瞎话先生","role":"官道上讨口热饭的盲眼说书人"}],"exits":[{"d":"w","to":"road_town","label":"回 · 官道驿镇","lock":""}],"tags":{"wild":true},"roam":"山匪喽啰","major":false,"x":9,"y":1},{"id":"frost_mine","name":"封冻的银矿","ch":"p2","sub":"小节一 · 霜脊山道","brief":"塌了半边坑木的废弃银矿。风从坑道深处带出铁锈味。","lore":"半座山坳被矿坑吞了进去。坑口的坑木塌了一半，几辆矿车歪在结冰的辙痕里，车斗里的雪积得比车帮还高。\n风从坑道深处吹出来，带着铁锈味。坑口一侧的工具棚门板只剩半扇，在风里一下一下地磕着门框。\n艾莉娅蹲下身，拂开坑木上的雪——木头深处刻着一圈细小的记号，一圈「睁开的眼睛」。","npcs":[{"name":"掘客邢老镐","role":"掘客行会 · 山班头儿"}],"exits":[{"d":"n","to":"miner_camp","label":"北 · 矿村方向","lock":""},{"d":"e","to":"frost_pass","label":"回白霜隘口","lock":""}],"tags":{"dungeon":"星髓矿脉 · 深巷"},"roam":["thug","goblin"],"major":true,"x":1,"y":-1},{"id":"north_road","name":"官道 · 溃兵营地","ch":"p2","sub":"小节二 · 官道北行","brief":"破茶棚旁的溃兵营地。甲衣上还带着白石城的徽记。","lore":"官道在一处破败的茶棚旁拐了个弯。棚子外的空地上扎着十几顶东倒西歪的帐篷——不是军营的规整，是败兵的潦草。\n十几个卸了甲的士兵围着火堆，甲衣上还带着白石城卫戍的徽记。他们看见你们，火堆后的手都按上了兵器，看清索恩的斧子和你们的来路后，又颓然松开。","npcs":[],"exits":[{"d":"n","to":"whitestone_gate","label":"北 · 白石城","lock":""},{"d":"s","to":"spur_fork","label":"回山麓岔路","lock":""},{"d":"e","to":"road_town","label":"东 · 官道驿镇","lock":""},{"d":"w","to":"burnt_post","label":"西 · 烧塌的荒驿","lock":""},{"d":"ne","to":"ridge_watchtower","label":"东北 · 岭线烽哨","lock":""}],"tags":{"save":true,"wild":true},"roam":"山匪喽啰","major":true,"x":6,"y":-2},{"id":"frost_pass","name":"白霜隘口","ch":"p2","sub":"小节一 · 霜脊山道","brief":"风雪肆虐的隘口。岩石上还留着斧凿的记号。","lore":"隘口的风雪比传说中更烈。翻过最高点时，一群裹着兽皮的汉子从岩石后围上来，为首的红巾汉子扛着战斧，笑得很豪爽。\n「风口浪尖赶路的贵客！识相的，留下买路财——十五个金币，或者那把像样的剑。」他目光扫过艾莉娅和索恩，又补了一句，「矮子也行，我们山寨缺个打铁的。」\n索恩的斧头已经出了半鞘。","npcs":[],"exits":[{"d":"n","to":"north_road","label":"北 · 下山官道","lock":""},{"d":"s","to":"snow_hot_spring","label":"南 · 雪谷野汤","lock":""},{"d":"e","to":"spur_fork","label":"回山麓岔路","lock":""},{"d":"w","to":"frost_mine","label":"西 · 废弃矿坑","lock":""}],"tags":{"treasure":"红巾的藏宝图","wild":true},"roam":"","major":true,"x":3,"y":0},{"id":"shrine_pass","name":"风口山神祠","ch":"p2","sub":"小节一 · 霜脊山道","brief":"风口上的巴掌大山神祠。断眉猎户的火塘就生在檐下。","lore":"驿镇以南的风口上蹲着一间巴掌大的山神祠，半间屋顶的瓦被山风揭走了，剩下的瓦上压着三块白石头。\n祠里没有神像，只有一方被摩挲得发亮的供桌——赶山人不供像，供的是「风调雪顺」四个刻字。桌角的香灰是新的：这年头，还有人记得来还愿。\n祠檐下避风处，一个断眉的汉子正给火塘添柴，身边挂着几条熏得油亮的肉。","npcs":[{"name":"断眉猎户霍七","role":"霜脊山里最后一个敢下套子的猎户"}],"exits":[{"d":"n","to":"road_town","label":"北 · 回官道驿镇","lock":""},{"d":"e","to":"goat_slope","label":"东 · 牧羊坡","lock":""},{"d":"w","to":"grayridge_gate","label":"西 · 下山去灰岭镇","lock":""}],"tags":{"rest":"免费"},"roam":"","major":true,"x":2,"y":1},{"id":"goat_slope","name":"牧羊坡","ch":"p2","sub":"小节一 · 霜脊山道","brief":"散着羊群的阳坡。牧羊少年的鞭子甩得比人还高。","lore":"背风的阳坡上覆着短草，几十只山羊散在坡上，铃铛声东一下西一下，像谁在雪地里撒了一把碎星。\n坡上支着一顶磨得发白的小帐篷，一个半大孩子在石头间跳来跳去，鞭子甩得比人还高。","npcs":[{"name":"牧羊少年石头","role":"牧羊坡上最年轻的赶山人"}],"exits":[{"d":"n","to":"miner_camp","label":"北 · 牧道翻山","lock":""},{"d":"s","to":"ridge_watchtower","label":"南 · 荒烽哨","lock":""},{"d":"w","to":"shrine_pass","label":"西 · 风口山神祠","lock":""}],"tags":{"rest":"1金币"},"roam":"雾林狼群","major":false,"x":5,"y":0},{"id":"ridge_watchtower","name":"荒烽哨","ch":"p2","sub":"小节二 · 官道北行","brief":"塌了半边的岭线烽哨。箭窗对着北面旷野，墙上有前任哨卒的炭字。","lore":"岭线上的烽哨塌了半边，剩下的半边还立着，箭窗正对着北面旷野。哨台下的雪窝里，半截拴马的桩子冻在冰里。\n最后一任哨卒走得很体面：灶膛封了灰，水缸扣着盖，箭窗内侧的墙上留着一行炭字——「无事。风大。」","npcs":[],"exits":[{"d":"n","to":"goat_slope","label":"北 · 回牧羊坡","lock":""},{"d":"sw","to":"north_road","label":"西南 · 下山接官道","lock":""}],"tags":{"wild":true},"roam":"山匪喽啰","major":true,"x":5,"y":1},{"id":"snow_hot_spring","name":"雪谷野汤","ch":"p2","sub":"小节一 · 霜脊山道","brief":"雪谷底冒着白气的野汤泉。界石压着「勿动」的木牌。","lore":"雪谷的谷底淌着一汪野汤泉，白气一团团往上升，把周围的雪烘出一圈湿黑的泥土。泉边的界石压着半朽的木牌，上面的字被热气熏得只剩「勿动」。\n泉眼咕嘟咕嘟地冒，几枚蛋大的卵石窝在泉边的热泥里——赶山人路过，都知道把蛋埋进去，一袋烟的工夫就熟。","npcs":[],"exits":[{"d":"n","to":"frost_pass","label":"北 · 回白霜隘口","lock":""}],"tags":{"treasure":"矿工的藏宝单","rest":"免费"},"roam":"","major":true,"x":5,"y":2},{"id":"miner_camp","name":"空营矿村","ch":"p2","sub":"小节一 · 霜脊山道","brief":"灶冷灯灭的矿工窝棚村。雪地上一行脚印绕着村子打转。","lore":"翻过山坳，一整片矿工的窝棚村摊在雪里。灶是冷的，晾衣绳是空的，只有村口那盏矿灯还挂在木杆上——灯罩擦得干干净净，火苗却早灭了。\n雪地上只有一行脚印，从村子里出来，绕了一圈，又回去了。脚印的主人，显然还在村里「上工」。","npcs":[{"name":"留下的老矿工何十斤","role":"空营矿村里唯一没走的人"}],"exits":[{"d":"s","to":"goat_slope","label":"南 · 牧道翻山","lock":""},{"d":"w","to":"frost_mine","label":"西 · 封冻的银矿","lock":""}],"tags":{"rest":"2金币","save":true},"roam":"霜僵","major":true,"x":4,"y":-2},{"id":"burnt_post","name":"官道荒驿","ch":"p2","sub":"小节二 · 官道北行","brief":"烧塌了大半的官道驿亭。焦梁上挂着半面驿旗，地窖口摆着记号石。","lore":"官道旁的驿亭烧塌了大半，焦黑的梁木上还挂着半面驿旗。火不是新烧的——焦木缝里都长出了去年的枯草。\n驿亭后头的地窖盖板虚掩着，窖口两侧各摆了一块石头，像有人进出时，特意留下的记号。","npcs":[],"exits":[{"d":"n","to":"north_road","label":"北 · 溃兵营地方向","lock":""},{"d":"s","to":"road_town","label":"南 · 回官道驿镇","lock":""}],"tags":{"wild":true},"roam":"山匪喽啰","major":true,"x":4,"y":0},{"id":"whitestone_gate","name":"白石城门","ch":"p2","sub":"小节三 · 白石城中","brief":"白墙如霜的都城。护城河的水泛着墨色。","lore":"白石城——艾尔多兰的都城，白墙如霜，塔尖挑着金色的旗。而那座细高的星塔，就立在王城最深处，塔顶一颗蓝白色的宝石在暮色里明灭。\n可越靠近，越不对劲：护城河的水泛着墨色，城门口的商队排成长龙，人人噤声。","npcs":[],"exits":[{"d":"n","to":"whitestone_street","label":"进城","lock":"城门守卫横矛拦住了去路。"},{"d":"s","to":"road_town","label":"南 · 回官道驿镇","lock":""},{"d":"sw","to":"coast_road","label":"西南 · 南下潮歌湾","lock":"星辰之印尚未落定，海路的传闻还太远"}],"tags":{"hub":true,"save":true},"roam":"","major":true,"x":8,"y":-4},{"id":"whitestone_street","name":"白石城 · 大街","ch":"p2","sub":"小节三 · 白石城中","brief":"半闭的商铺，匆匆的行人，贴满告示的墙。星塔的尖顶在北面。","lore":"城内比城门更压抑。商铺半闭，街上行人行色匆匆，随处可见新贴的告示：戒严、宵禁、失踪人口。\n告示末尾署着大臣巴洛克的名字，签名的花体字张扬得意。街角老妇的啐骂声很低：「又是巴洛克大人的告示……失踪的怎么不见他管？」\n王城的尖塔在前方，星塔的塔尖从王宫建筑群中拔起，直指暮色渐浓的天空。\n月晦将至。星塔的尖顶像一柄倒插的针，悬在全城的头顶。","npcs":[],"exits":[{"d":"n","to":"palace_hall","label":"北 · 王宫大殿","lock":""},{"d":"s","to":"whitestone_gate","label":"出城 · 南门","lock":""},{"d":"e","to":"city_market","label":"东 · 白石市集","lock":""},{"d":"w","to":"west_alley","label":"西 · 城西小巷","lock":""},{"d":"ne","to":"pawnshop_row","label":"东北 · 南当铺","lock":""},{"d":"sw","to":"lower_quarter","label":"西南 · 下城区","lock":""}],"tags":{},"roam":"","major":true,"x":8,"y":-5},{"id":"pawnshop_row","name":"南当铺","ch":"p2","sub":"小节三 · 白石城中","brief":"全城最安静的南当铺。柜台后的木架顶到房梁，贴满封签。","lore":"白石城南的当铺是全城最安静的铺面。高柜台漆得乌黑，柜台后面的木架一直顶到房梁，架上塞满贴着封签的旧物：琴、匣、刀、镜，各归各位，落满了灰。\n掌柜是个清瘦的老者，鼻梁上架着一枚单片水晶。他拨算盘不用看，指头在梁上、珠在档上，闭着眼也分毫不差。","npcs":[{"name":"押物人九爷","role":"南当铺的掌柜，行里人称「九爷」"}],"exits":[{"d":"sw","to":"whitestone_street","label":"回 · 白石大街","lock":""}],"tags":{},"roam":"","major":false,"x":9,"y":-6},{"id":"west_alley","name":"白石城 · 城西小巷","ch":"p2","sub":"小节三 · 白石城中","brief":"又窄又深的巷子。墨坊后门虚掩，墙根散落着没人认领的物件。","lore":"小巷又窄又深，两侧的屋檐几乎在头顶合拢。墨坊的后门虚掩着，门环上结了一层灰。\n墙根下散落着几件没人认领的物件：一只鞋、半截灯绳、一枚滚进阴沟的铜币。宵禁后的巷子，静得能听见自己的血在耳朵里走。","npcs":[],"exits":[{"d":"n","to":"city_well","label":"北 · 巷尾老井","lock":""},{"d":"e","to":"whitestone_street","label":"回大街","lock":""},{"d":"w","to":"curfew_post","label":"西 · 宵禁更楼","lock":""}],"tags":{},"roam":"山匪喽啰","major":true,"x":7,"y":-5},{"id":"city_market","name":"白石城 · 白石市集","ch":"p2","sub":"小节三 · 白石城中","brief":"戒严里依旧热闹的市集。渡鸦的货车停在街角老位置。","lore":"戒严挡不住早市。腌菜桶、香料袋、铁匠铺的锤声，把半条街熏得热气腾腾。\n街角，一辆漆成鸦羽色的货车稳稳停在老位置，货箱敞开，琥珀色的药水瓶映着火光。\n「都城的消息最贵，」兜帽人朝你招招手，「但卖给老朋友，还是老价钱。」","npcs":[{"name":"渡鸦","role":"来历不明的行商"}],"exits":[{"d":"n","to":"city_barracks","label":"北 · 卫戍营房","lock":""},{"d":"s","to":"stable_row","label":"南 · 城东车马行","lock":""},{"d":"e","to":"king_square","label":"东 · 铸像广场","lock":""},{"d":"w","to":"whitestone_street","label":"回大街","lock":""}],"tags":{"shop":true},"roam":"","major":true,"x":9,"y":-5},{"id":"stable_row","name":"城东车马行","ch":"p2","sub":"小节三 · 白石城中","brief":"城东的车马行。掌柜给瘦马刮毛，调子跑得没边没沿。","lore":"车马行的敞棚能并排停八挂大车，如今只歇着三挂。槽头的骡马瘦是瘦，毛色都梳得干净——乱世里，牲口比金子金贵，主人不敢不用心。\n掌柜是个膀大腰圆的老汉，正拿一把铁制的「马搔子」给一匹青骢马刮毛，嘴里的调子跑得没边没沿。","npcs":[{"name":"车马行老辕头","role":"赶了四十年车的行掌柜"}],"exits":[{"d":"n","to":"city_market","label":"回 · 白石市集","lock":""}],"tags":{},"roam":"","major":false,"x":7,"y":-2},{"id":"lower_quarter","name":"白石城 · 下城区","ch":"p2","sub":"小节三 · 白石城中","brief":"歪斜木屋间的下城区。赈粥棚前的长队安静得过分。","lore":"下城区贴着城墙的西南角，歪斜的木屋层层叠叠，晾衣绳在楼宇间织成一张灰网。\n赈粥棚前排着长队，队伍安静得过分——大人们把孩子的手攥得很紧。墙上钉满了寻人的墨牌，一层摞着一层，像枯死的树皮。\n宵禁前的下城区比大街有人气，也比大街更沉。","npcs":[{"name":"赈粥的老嬷嬷","role":"下城区赈粥棚的当家人"}],"exits":[{"d":"ne","to":"whitestone_street","label":"回大街","lock":""},{"d":"sw","to":"orphanage","label":"西南 · 慈幼堂","lock":""}],"tags":{},"roam":"山匪喽啰","major":true,"x":7,"y":-4},{"id":"city_barracks","name":"白石城 · 卫戍营房","ch":"p2","sub":"小节三 · 白石城中","brief":"空了一半的操练场。宽肩军官在场边磨枪。","lore":"营房挨着市集北面的空场，操练场的兵器架擦得锃亮，旗杆上的星纹旗在暮色里垂着。\n操练的卫兵只有寥寥十几人——按白石城卫戍的编制，这里本该站满百人。空出的营房木门上着锁，锁上却没落灰。\n一个宽肩的军官正在场边磨枪，见你们打量空营房，眉头拧了个结。","npcs":[{"name":"贝伦队长","role":"白石城卫戍 · 值星官"}],"exits":[{"d":"s","to":"city_market","label":"回白石市集","lock":""},{"d":"e","to":"granary_gate","label":"东 · 官仓","lock":""}],"tags":{},"roam":"","major":true,"x":9,"y":-7},{"id":"king_square","name":"白石城 · 铸像广场","ch":"p2","sub":"小节三 · 白石城中","brief":"立着先王合掌像的广场。东角的姜汤锅冒着白气。","lore":"广场正中，先王的白石铸像立了三百年：左手按剑，右手五指并拢、轻轻合在胸前——那是「封印之手」的古礼，手合则印固。\n像座下的石阶上坐着避风晒太阳的老人。广场东角支着一口黄铜大锅，锅底的炭火不紧不慢，姜汤的白气混着人声，把戒严撕开了一道口子。\n不知是谁，把一张画着「睁开的眼睛」的纸贴在了铸像合拢的手心上。老人们看见了，谁也不去揭，只是别过脸去。","npcs":[{"name":"姜汤摊的康婆","role":"广场东角熬了半辈子姜汤的摊主"}],"exits":[{"d":"w","to":"city_market","label":"西 · 回白石市集","lock":""}],"tags":{},"roam":"","major":true,"x":10,"y":-5},{"id":"city_well","name":"白石城 · 城西老井","ch":"p2","sub":"小节三 · 白石城中","brief":"贴着两层封条的老井。井绳齐根断了，砖缝里画着一扇开着的小门。","lore":"老井的井台上交叉贴着两张官府封条，浆糊的印迹压着更早的一层——这井封过不止一次。\n井绳齐根断了，井口的砖沿被磨出几十道深深的绳痕。奇怪的是封条底下的砖缝里，有人用炭条画了一道小小的门，门是开着的。","npcs":[],"exits":[{"d":"s","to":"west_alley","label":"南 · 回城西小巷","lock":""}],"tags":{"dungeon":"老井 · 井底暗渠"},"roam":"","major":true,"x":7,"y":-6},{"id":"granary_gate","name":"白石城 · 官仓","ch":"p2","sub":"小节三 · 白石城中","brief":"高墙深锁的官仓。进仓的辙深，出仓的辙浅。","lore":"官仓的高墙下，运粮的辙印密得能织成席子——进仓的辙深，出仓的辙浅，压的全是新土。\n仓门前，一个抱着秤杆打盹的老仓吏惊醒过来，慌忙直腰：「官仓重地……哦，不是催粮的？那就……那就站远些看，别跨辙印。」","npcs":[],"exits":[{"d":"w","to":"city_barracks","label":"西 · 回卫戍营房","lock":""}],"tags":{},"roam":"","major":true,"x":10,"y":-7},{"id":"orphanage","name":"白石城 · 慈幼堂","ch":"p2","sub":"小节三 · 白石城中","brief":"下城深处的慈幼堂。锅里的粥稀得能照见人影。","lore":"下城区最深处的一进院子，门口挂着一块褪色的木匾：慈幼堂。院里晾着小山似的衣裳，十几个孩子正围着一口大锅转，锅里的粥稀得能照见人影。\n掌事的白嬷嬷嗓门不大，却镇得住满院子孩子。她看见你们，先把门边的扫帚往身后拢了拢——这年头，上门的不都是好人。","npcs":[{"name":"掌事的白嬷嬷","role":"慈幼堂的当家人 · 下城孩子的活菩萨"}],"exits":[{"d":"ne","to":"lower_quarter","label":"东北 · 回下城区","lock":""}],"tags":{},"roam":"","major":true,"x":4,"y":-3},{"id":"curfew_post","name":"白石城 · 宵禁更楼","ch":"p2","sub":"小节三 · 白石城中","brief":"巷口的高脚更楼。老更夫的梆子磨出了几十年的包浆。","lore":"巷子西头的高脚更楼下，挂着一盏气死风灯。灯下的木凳上坐着个裹着旧棉袍的老更夫，梆子横在膝头，梆身被几十年的手磨出了包浆。\n老更夫的靴底磨穿了，垫着厚厚的毡子。他不用看天，闭着眼也数得出三更四更——这条街的夜，是从他梆子底下一年一年淌过去的。","npcs":[{"name":"老更夫聂伯","role":"打了一辈子更的老更夫"}],"exits":[{"d":"e","to":"west_alley","label":"东 · 回城西小巷","lock":""}],"tags":{},"roam":"","major":false,"x":6,"y":-5},{"id":"palace_hall","name":"王宫大殿","ch":"p2","sub":"小节三 · 白石城中","brief":"觐见厅。王座边缘的女王，殿侧笑容可掬的巴洛克。","lore":"出乎意料，觐见批得很快。快得可疑。\n觐见厅里，年轻的莉安娜女王坐在王座边缘而非正中，像随时准备起身。她的眼下有浓重的黑影，但眼神依旧锋利如新磨的剑。\n「晨曦符文……」她盯着你掌心的金光，声音很轻，「先王的遗物竟真的重现了。你们说，塞德里克贤者死了，死在影蚀刺客手里——而下一枚，就是朕的星辰之印。」\n「星辰之印认王的血。」女王忽然笑了，笑意冷得很，「历代先王都这么告诉朕。而朕的重臣巴洛克大人——」她朝殿侧一瞥，那位笑容可掬的大臣正躬身行礼，「近来对星塔的祭典，比对国库还要上心。」\n女王站起身：「今夜是月晦祭典，星塔清场。你们既然带着先王的信物，就留下来赴宴。有些事……我希望借你们的眼睛看一看。」","npcs":[{"name":"莉安娜女王","role":"白石城统治者 · 符文王座的继承者"}],"exits":[{"d":"s","to":"whitestone_street","label":"回大街","lock":""},{"d":"w","to":"palace_library","label":"西 · 藏书阁","lock":""}],"tags":{},"roam":"","major":true,"x":8,"y":-6},{"id":"palace_library","name":"王宫藏书阁","ch":"p2","sub":"小节三 · 白石城中","brief":"高抵穹顶的书架。老司书的油灯在深处亮着。","lore":"藏书阁比大殿安静百倍。松木与旧纸的气息里，一排排书架高抵穹顶，唯有最深处一盏老司书的油灯亮着。\n星塔的图纸、历代星官的手稿、《先王起居注》——星辰之印守护者的记忆，都收在这方寸之间。","npcs":[],"exits":[{"d":"e","to":"palace_hall","label":"回大殿方向","lock":""}],"tags":{},"roam":"","major":true,"x":6,"y":-7},{"id":"garden_night","name":"王宫后花园","ch":"p2","sub":"小节三 · 白石城中","brief":"三更的后花园，枯藤架在夜风里轻轻摇晃。","lore":"枯藤架下虫声渐熄。三更的花园，连月光都像是屏住了呼吸。","npcs":[],"exits":[{"d":"s","to":"palace_hall","label":"回大殿方向","lock":""}],"tags":{},"roam":"","major":false,"x":8,"y":-7},{"id":"star_tower_base","name":"星塔 · 塔底","ch":"p2","sub":"小节四 · 星塔之夜","brief":"塔门洞开，三百级旋梯盘旋而上。旋梯口有黑影把守。","lore":"三百级旋梯盘旋而上，塔顶传来石头与石头摩擦的怪响。塔底的火把在夜风里明明灭灭。\n旋梯口，一道黑影负手而立——影蚀的武士早就候在这里，专门拖住来援的人。","npcs":[],"exits":[{"d":"s","to":"palace_hall","label":"退回王宫","lock":""},{"d":"up","to":"star_tower_mid","label":"登上旋梯","lock":"黑影守住旋梯，硬冲不是办法。"}],"tags":{},"roam":"","major":true,"x":7,"y":-8},{"id":"star_tower_mid","name":"星塔 · 中层星厅","ch":"p2","sub":"小节四 · 星塔之夜","brief":"环形星厅。黄铜星盘自转，环门扣着十二道刻度。","lore":"旋梯在一百五十级处豁然开朗——环形星厅的穹顶嵌满宝石，如一整片压进室内的夜空。厅心，一座黄铜星盘缓缓自转。\n环门扣着十二道刻度，每一格都咬在错误的位置上。三百年前的机关，今夜仍在忠实地上锁。","npcs":[],"exits":[{"d":"up","to":"star_tower","label":"登上观星台","lock":"星盘机关扣死了环门。先校准刻度。"},{"d":"down","to":"star_tower_base","label":"退回塔底","lock":""}],"tags":{},"roam":"","major":false,"x":7,"y":-9},{"id":"star_tower","name":"星塔 · 观星台","ch":"p2","sub":"小节四 · 星塔之夜","brief":"观星台。星辰之印在星盘中央剧烈挣扎。","lore":"三百级旋梯的尽头，观星台在夜风里悬着。星盘中央，星辰之印的蓝白光辉剧烈挣扎着，像被网住的星星。","npcs":[],"exits":[{"d":"down","to":"star_tower_mid","label":"退回中层星厅","lock":""}],"tags":{"boss":"影蚀领主","seal":"星辰之印"},"roam":"","major":true,"x":7,"y":-10},{"id":"coast_road","name":"南海官道 · 海风岬","ch":"p3","sub":"小节一 · 南下潮歌湾","brief":"咸风扑面的海岬。崖下涛声低沉，界碑指向南方的潮歌湾。","lore":"官道在海风岬拐向南方。岬角的风带着咸味，吹得衣角猎猎作响；崖下，灰蓝色的海一浪一浪地舔着礁石，涛声低沉得像大地的鼾息。\n路边的界碑上刻着褪色的字：「潮歌湾，一日脚程」。碑座下压着几枚渔人求平安的旧铜钱。\n你凭栏望海，眉头渐渐拧紧：潮头不对——这一带的浪，三天前就该转向了。","npcs":[],"exits":[{"d":"n","to":"whitestone_gate","label":"回白石城","lock":""},{"d":"s","to":"tidesong_harbor","label":"南 · 潮歌湾","lock":""},{"d":"e","to":"golden_road","label":"东 · 金穗平原方向","lock":"丰收之印的传闻还在远方——先取海洋之印"},{"d":"w","to":"tide_cliff","label":"西 · 望潮崖","lock":""},{"d":"sw","to":"gull_rock","label":"西南 · 鸥岩","lock":""}],"tags":{"save":true,"wild":true},"roam":"深潜者","major":true,"x":8,"y":-2},{"id":"gull_rock","name":"鸥岩","ch":"p3","sub":"小节一 · 南下潮歌湾","brief":"岬角西南的海鸥礁岩。千万只海鸥吵成一片白色的浪。","lore":"一道礁石脊从岬角探进海里，礁顶密密麻麻全是海鸥：吵嚷、争食、交头接耳，白色的浪头一样起起落落。\n礁岩的背风处积着厚厚一层鸟粪与碎贝，风一搅，那股咸腥直冲脑门。渔家的孩子常冒着挨啄的危险来这儿掏鸥蛋——海上人管这个叫「跟海借的」。","npcs":[],"exits":[{"d":"ne","to":"coast_road","label":"回 · 海风岬","lock":""}],"tags":{"wild":true},"roam":"深潜者","major":false,"x":6,"y":-1},{"id":"tidesong_harbor","name":"潮歌湾 · 渔港小镇","ch":"p3","sub":"小节一 · 南下潮歌湾","brief":"桅杆与晒网架之间的渔港。灯笼次第亮起，渡鸦的货车在街角老位置。","lore":"渔港不大，却有种被海风磨出来的暖意：桅杆挤着桅杆，晒网的木架沿码头排开，灯笼一盏盏在暮色里亮起，鱼腥、灯油和炊烟混在一起。\n码头的木桩上钉着一块褪色的潮汐木牌，字迹被海风啃得斑斑驳驳，得一个字一个字认。\n街角，一辆漆成鸦羽色的货车稳稳停在老位置——「都城南下七百里，」兜帽人朝你招手，「乌鸦飞得可比官道快多了。」","npcs":[{"name":"老船长巴罗","role":"潮歌湾最老的水手"},{"name":"渡鸦","role":"来历不明的行商"}],"exits":[{"d":"n","to":"coast_road","label":"回海风岬","lock":""},{"d":"s","to":"sea_mother_shrine","label":"南 · 海母祠","lock":""},{"d":"e","to":"lighthouse","label":"东 · 潮歌灯塔","lock":""},{"d":"w","to":"salt_sheds","label":"西 · 盐灶滩","lock":""},{"d":"nw","to":"net_loft","label":"西北 · 结网坊","lock":""}],"tags":{"hub":true,"shop":true,"rest":"6金币","save":true},"roam":"","major":true,"x":9,"y":3},{"id":"net_loft","name":"结网坊","ch":"p3","sub":"小节一 · 南下潮歌湾","brief":"渔港的结网坊。秋姑的梭子在网眼里穿得像一尾银鱼。","lore":"结网坊是渔港的里手艺铺：补网、捻绳、浸桐油，半座渔港的网都打这儿出。木架上张着的网眼大小不一——密的捕虾，疏的捞大鱼，最细的那张据说是捞「灯下的影」用的。\n坊主秋姑坐在矮凳上飞梭走线，梭子在网眼里穿得像一尾银鱼。她抬头看了你一眼，手上的活计没停。","npcs":[{"name":"织网的秋姑","role":"结网坊的坊主，网眼里认得每一片海"}],"exits":[{"d":"se","to":"tidesong_harbor","label":"回 · 潮歌湾渔港","lock":""}],"tags":{},"roam":"","major":true,"x":8,"y":1},{"id":"tide_cliff","name":"南海官道 · 望潮崖","ch":"p3","sub":"小节一 · 南下潮歌湾","brief":"探出海面的老崖台。崖下的潮黑得发闷，涨退之间像在试探。","lore":"官道在岬角西侧分出一条崖径，尽头是一方探出海面的老崖台。台边的木栏换过几茬新木——总有人特地绕上来，就为看一眼海。\n崖下，本该退去的潮悬在半途：浪头黑得发闷，一线一线往礁石上舔，舔完又缩回去，像在试探什么。\n台角立着半截风磨的旗杆，杆上没有旗，只拴着一串褪色的铜铃——渔人管这叫「听风铃」，铃不响，出海就得再等等。","npcs":[],"exits":[{"d":"s","to":"salt_sheds","label":"南 · 盐灶滩","lock":""},{"d":"e","to":"coast_road","label":"回海风岬","lock":""}],"tags":{"wild":true},"roam":"盐壳鬼","major":true,"x":7,"y":0},{"id":"salt_sheds","name":"盐灶滩","ch":"p3","sub":"小节一 · 南下潮歌湾","brief":"架着几十口熬盐大锅的荒滩。最里头的盐棚里，火塘还热着。","lore":"月牙形的一弯荒滩上，几十口熬盐的铸铁大锅一排排架在石灶上，锅沿结着厚厚的盐霜，白得像落了一层不化的雪。\n滩上的盐工棚塌了大半，只剩最里头一间还整着：火塘是热的，锅里的卤水咕嘟着——三十年了，还有人在这儿晒盐。","npcs":[{"name":"老盐工卤叔","role":"盐灶滩最后一个晒盐人"}],"exits":[{"d":"n","to":"tide_cliff","label":"北 · 回望潮崖","lock":""},{"d":"s","to":"old_dockyard","label":"南 · 老船坞","lock":""},{"d":"e","to":"tidesong_harbor","label":"东 · 回渔港","lock":""}],"tags":{"rest":"1金币","save":true,"wild":true},"roam":"盐壳鬼","major":true,"x":8,"y":3},{"id":"old_dockyard","name":"老船坞","ch":"p3","sub":"小节一 · 南下潮歌湾","brief":"半沉的船台与造了一半的渔船。桐油味漫在滩涂上。","lore":"一弯半沉的船台斜插进滩涂，台上还架着一条造了一半的渔船，龙骨蒙着湿帆布——桐油的味道隔着老远就闻得到。\n工棚门楣上钉着一块褪色的木牌：「潮记船坞」。棚里的工具按大小挂了一墙，一件不缺，像主人只是出去解了个手。","npcs":[{"name":"造船的潮叔","role":"潮记船坞的船匠 · 卡雅的舅舅"}],"exits":[{"d":"n","to":"salt_sheds","label":"北 · 回盐灶滩","lock":""},{"d":"e","to":"sea_mother_shrine","label":"东 · 海母祠","lock":""}],"tags":{"dungeon":"船坞 · 灌水缆道"},"roam":"","major":true,"x":8,"y":4},{"id":"sea_mother_shrine","name":"海母祠","ch":"p3","sub":"小节一 · 南下潮歌湾","brief":"砌满祈愿灯龛的石头小祠。亮着的灯，不到一成。","lore":"渔港南端的小丘上蹲着一间石头祠，没有门，只挂一幅贝串的门帘。祠里供的不是像，是一面砌满小灯龛的墙——几千盏祈愿灯的龛位，密密麻麻排了整面墙。\n亮着的灯龛不到一成。每盏灯下压着一张纸条，写的都是同一类话：「愿他回航」「愿网不空」「愿浪下的人，走得稳些」。","npcs":[{"name":"庙祝祝婆婆","role":"海母祠的守灯人 · 瞎了三十年的老妪"}],"exits":[{"d":"n","to":"tidesong_harbor","label":"北 · 回渔港","lock":""},{"d":"e","to":"fog_boardwalk","label":"东 · 海雾栈道","lock":""},{"d":"w","to":"old_dockyard","label":"西 · 老船坞","lock":""}],"tags":{"rest":"1金币"},"roam":"","major":true,"x":9,"y":4},{"id":"lighthouse","name":"潮歌灯塔","ch":"p3","sub":"小节二 · 灯塔与礁滩","brief":"半斜的白塔。塔顶灯室黑着，滩涂上的破船板带着抓痕。","lore":"白塔斜斜地立在礁岩尽头，塔身的红漆条被海风啃得斑驳。塔顶的灯室黑着，玻璃罩里蒙着厚厚的一层盐霜。\n塔基的小屋里透出一点豆大的灯光。滩涂上，散落着几具被海浪推上来的破船板——板上的抓痕，是从「里面」抓出来的。","npcs":[{"name":"守塔人老祈","role":"潮歌灯塔的守夜人"}],"exits":[{"d":"s","to":"reef_shoal","label":"南 · 礁滩","lock":""},{"d":"w","to":"tidesong_harbor","label":"回渔港","lock":""},{"d":"sw","to":"fog_boardwalk","label":"西南 · 海雾栈道","lock":""}],"tags":{"save":true},"roam":"","major":true,"x":11,"y":3},{"id":"reef_shoal","name":"退潮礁滩","ch":"p3","sub":"小节二 · 灯塔与礁滩","brief":"一望无际的退潮礁滩。水洼荧光点点，海雾里的石柱轮廓隐约可见。","lore":"退潮后的礁滩一望无际：水洼映着天光，荧光藻在石缝里明明灭灭，浪线退到很远的地方，只余下湿沙上蜿蜒的水痕。\n滩涂深处，几具搁浅的破船板歪在礁石间。再往南，海雾里的石柱轮廓渐渐清晰。","npcs":[],"exits":[{"d":"n","to":"lighthouse","label":"回灯塔","lock":""},{"d":"s","to":"sea_temple_hall","label":"南 · 海底神殿","lock":"潮水未退——海底神殿的门要等大退潮之夜"},{"d":"e","to":"shipwreck_cove","label":"东 · 沉船湾","lock":""},{"d":"w","to":"sea_cave","label":"西 · 潮汐洞窟","lock":""}],"tags":{"wild":true},"roam":["deepone","reefcrab"],"major":true,"x":10,"y":3},{"id":"shipwreck_cove","name":"沉船湾","ch":"p3","sub":"小节二 · 灯塔与礁滩","brief":"龙骨朝天的沉船群。船壁上刻满层层叠叠的求生痕迹。","lore":"半打巨大的船骸在湾里横陈，龙骨朝天，像一群搁浅赴死的巨兽。最大的那艘船身裂开一道漆黑的口子。\n船板上的刻痕层层叠叠：求救的、记数的、还有一整面船壁的正字——有人在沉船上，活了很久。","npcs":[],"exits":[{"d":"e","to":"whale_beach","label":"东 · 鲸骨滩","lock":""},{"d":"w","to":"reef_shoal","label":"回礁滩","lock":""}],"tags":{"treasure":"走私客的防水图"},"roam":"","major":true,"x":13,"y":4},{"id":"sea_cave","name":"潮汐洞窟","ch":"p3","sub":"小节二 · 灯塔与礁滩","brief":"潮声回荡的洞窟。水线旁的荧藻长成一圈星图。","lore":"洞窟不深，却把潮声放大了十倍。钟乳石垂在头顶，水线在洞壁上留下一圈圈深色的年轮——那是海一涨一退，写了三千年的日记。\n洞底积着一泓幽深的水。水边的石壁上，荧藻沿着水线长成了一圈淡青色的星图。","npcs":[],"exits":[{"d":"e","to":"reef_shoal","label":"回礁滩","lock":""},{"d":"w","to":"sunken_hamlet","label":"西 · 淹水坳","lock":""}],"tags":{},"roam":"","major":true,"x":9,"y":2},{"id":"fog_boardwalk","name":"海雾栈道","ch":"p3","sub":"小节二 · 灯塔与礁滩","brief":"钉在崖腰的雾中栈道。雾里有木板轻响，像有人走在前头。","lore":"一条钉在崖腰的老栈道，从渔港南端一路探向灯塔。木板被海风啃得发白，雾从崖下漫上来，淹过栈面半寸——走一步，雾里就荡开一圈。\n栈道尽头的礁岩上，灯塔的白塔黑着。雾里偶尔传来木板「吱呀」的轻响，像有人在你前头十几步，不紧不慢地走着。","npcs":[],"exits":[{"d":"w","to":"sea_mother_shrine","label":"西 · 回海母祠","lock":""},{"d":"ne","to":"lighthouse","label":"东北 · 潮歌灯塔","lock":""}],"tags":{"wild":true},"roam":"深潜者","major":true,"x":10,"y":4},{"id":"whale_beach","name":"鲸骨滩","ch":"p3","sub":"小节二 · 灯塔与礁滩","brief":"肋骨穹门下的巨鲸骸与猎鲸人的祭台。祭油里的灯芯还是新的。","lore":"滩涂尽头横着一副巨大的鲸骨，肋骨拱成一道半塌的穹门，脊柱在沙里铺出十几丈——猎鲸人的老话：鲸落海底，养活万物三十年。\n鲸头骨前的沙里立着一方矮矮的祭台，台面上厚厚一层凝结的鲸油，油里的灯芯还是新的。三十年了，祭火没人敢断。","npcs":[],"exits":[{"d":"s","to":"reef_perch","label":"南 · 孤礁钓台","lock":""},{"d":"w","to":"shipwreck_cove","label":"西 · 回沉船湾","lock":""}],"tags":{"treasure":"蟹妖的藏宝图","save":true},"roam":["deepone","reefcrab"],"major":true,"x":15,"y":5},{"id":"reef_perch","name":"孤礁钓台","ch":"p3","sub":"小节二 · 灯塔与礁滩","brief":"孤礁上的旧钓台。石面的棋局下到一半，再没人来下完。","lore":"一块退潮才露出脊背的孤礁上，搭着半间拿破船板拼的遮棚，棚柱上拴竿的铁环磨出了深槽——有人在这里，钓了一辈子的鱼。\n棚下的石面上刻着一副棋盘，棋子是两种贝壳，一盘棋下到一半，再没人来下完它。","npcs":[],"exits":[{"d":"n","to":"whale_beach","label":"北 · 回鲸骨滩","lock":""}],"tags":{"rest":"免费"},"roam":"","major":true,"x":12,"y":4},{"id":"sunken_hamlet","name":"淹水坳","ch":"p3","sub":"小节二 · 灯塔与礁滩","brief":"泡在退潮线以下的半个村子。烟囱里，还冒着最后一缕热烟。","lore":"退潮线以下，泡着半个村子：屋脊东倒西歪地露出水面，门楣上齐齐一道深色的水线，往上是一圈一圈的旧痕——三十年，海一寸一寸地往门里进。\n最高的那户人家屋顶上还晾着一件衣裳，被风雨洗得只剩布筋。烟囱却是热的——这村子里，还住着人。","npcs":[{"name":"守屋的海爷","role":"淹水坳最后一家不搬的住户"}],"exits":[{"d":"e","to":"sea_cave","label":"东 · 回潮汐洞窟","lock":""}],"tags":{"wild":true},"roam":"深潜者","major":true,"x":8,"y":2},{"id":"sea_temple_hall","name":"海底神殿 · 前殿","ch":"p3","sub":"小节三 · 大退潮之夜","brief":"半塌穹顶下的前殿。深蓝色的祭坛光从殿门深处漫出来。","lore":"神殿从海雾里浮出来：倾颓的石柱撑着半塌的穹顶，殿前的浅洼里沉着三百年的沙。梁柱上的波纹刻饰层层叠叠，在符文微光里像一整面凝住的海。\n大殿深处，潮汐祭坛的深蓝光透过门洞漫出来，把整座前殿浸在水色的幽明里。","npcs":[],"exits":[{"d":"n","to":"reef_shoal","label":"回礁滩","lock":""},{"d":"e","to":"tide_stairs","label":"东 · 潮路石阶","lock":""},{"d":"w","to":"spring_gallery","label":"西 · 咏泉回廊","lock":""},{"d":"down","to":"tide_altar","label":"下 · 潮汐祭坛","lock":""}],"tags":{"rest":"免费","save":true},"roam":"","major":true,"x":11,"y":4},{"id":"spring_gallery","name":"海底神殿 · 咏泉回廊","ch":"p3","sub":"小节三 · 大退潮之夜","brief":"架在水上的半塌回廊。咏泉的源头从石像掌心里涌出来。","lore":"前殿西侧的回廊塌了一半，另一半还架在水上。廊柱的波纹刻饰间嵌着一圈圈贝饰，三百年了，光底下还泛着虹。\n回廊尽头，咏泉的源头从一尊倒立的石像掌心里涌出来，落地成潭。潭底的沙年年翻新——先王的活水，不肯让任何东西在这座殿里烂掉。","npcs":[],"exits":[{"d":"e","to":"sea_temple_hall","label":"回前殿","lock":""}],"tags":{},"roam":"","major":false,"x":9,"y":5},{"id":"tide_stairs","name":"海底神殿 · 潮路石阶","ch":"p3","sub":"小节三 · 大退潮之夜","brief":"没入浅水的石阶。阶面刻着一幅几代人接着刻的潮路图。","lore":"前殿东侧，一道石阶没进浅水里，一级一级沉向殿下的深水。阶面上刻着细密的纹路：水路的走向、暗礁的位置、潮头转向的日子——是一幅刻进石头里的潮路图。\n刻痕的岔口上，有人用不同刀法补刻过几笔，深的深浅的浅，像一家人几代人接着刻同一张图。","npcs":[],"exits":[{"d":"w","to":"sea_temple_hall","label":"回前殿","lock":""}],"tags":{},"roam":"","major":true,"x":13,"y":3},{"id":"tide_altar","name":"海底圣所 · 潮汐祭坛","ch":"p3","sub":"小节三 · 大退潮之夜","brief":"月光直落的圣所。海洋之印在祭坛中央剧烈起伏。","lore":"圣所穹顶开着一道天窗，退潮后的月光笔直地落进殿心。祭坛中央，海洋之印的深蓝光辉剧烈起伏，像一颗被按进石头里的心脏。","npcs":[],"exits":[{"d":"up","to":"sea_temple_hall","label":"回前殿","lock":""}],"tags":{"boss":"影蚀潮祭司 · 溟汐","seal":"海洋之印"},"roam":"","major":true,"x":11,"y":5},{"id":"golden_road","name":"金穗官道 · 麦浪原","ch":"p4","sub":"小节一 · 金穗平原","brief":"发着腐甜味的麦浪原。锈色的螟蛾在天空盘旋，像下不完的雪。","lore":"官道在麦浪原上铺开。本该是收获的季节——可麦浪一片一片地矮下去，穗子空得只剩壳，风一过，扬起的不是麦香，是一股发甜的腐味。\n田埂上倒着几具稻草人，斗笠滚在一边。天空里，锈色的螟蛾成群地盘旋，像一场下不完的雪。\n卡雅捏着一穗空壳，脸色沉了下来：「这不成蝗灾。这是有东西在替它们『收』。」","npcs":[],"exits":[{"d":"n","to":"war_road","label":"北 · 战痕古道","lock":"北风里还没有钟声——先顾眼前的麦浪"},{"d":"e","to":"harvest_village","label":"东 · 穗安村","lock":""},{"d":"w","to":"coast_road","label":"回海风岬","lock":""},{"d":"ne","to":"thresh_floor","label":"东北 · 打谷场","lock":""}],"tags":{"save":true,"wild":true},"roam":"蚀穗螟群","major":true,"x":10,"y":-2},{"id":"harvest_village","name":"穗安村","ch":"p4","sub":"小节一 · 金穗平原","brief":"围着谷仓的小村。仓门钉着木条，村口老槐树上挂着一面破锣。","lore":"穗安村围着几座大谷仓而建，仓壁上还挂着丰年祭的红绸——只是绸子褪了色，谷仓的门板钉着交叉的木条。\n街上行人稀少，家家户户的门缝里飘出熏艾的烟。村口的老槐树上挂着一面破锣，锣锤上缠着的红布已经发黑。\n村长立在槐树下，像已经等了很久。","npcs":[{"name":"穗安村长","role":"穗安村当家人"},{"name":"渡鸦","role":"来历不明的行商"}],"exits":[{"d":"n","to":"warden_grove","label":"北 · 守穗人树林","lock":""},{"d":"s","to":"locust_fields","label":"南 · 蝗灾的田垄","lock":""},{"d":"e","to":"old_mill","label":"东 · 老磨坊","lock":""},{"d":"w","to":"golden_road","label":"回麦浪原","lock":""},{"d":"ne","to":"dove_tower","label":"东北 · 村口鸽楼","lock":""},{"d":"nw","to":"granary_row","label":"西北 · 谷仓后巷","lock":""},{"d":"se","to":"fair_ground","label":"东南 · 丰年前集","lock":""}],"tags":{"hub":true,"shop":true,"rest":"5金币","save":true},"roam":"","major":true,"x":16,"y":3},{"id":"dove_tower","name":"村口鸽楼","ch":"p4","sub":"小节一 · 金穗平原","brief":"村口的石砌鸽楼。满楼咕咕声，檐下的鸽哨嗡嗡响成一片。","lore":"鸽楼是村里最老的建筑，石缝里夯着三百年的鸽粪泥。楼上住鸽，楼下住人——一个十几岁的少年守着满楼的咕咕声，正把晾干的谷穗捋进笸箩。\n楼檐下挂着一排鸽哨，风一穿，嗡嗡地响成一片，像谁在很远的地方吹埙。","npcs":[{"name":"养鸽的灰豆","role":"鸽楼的小主人，鸽子比人亲"}],"exits":[{"d":"sw","to":"harvest_village","label":"回 · 穗安村","lock":""}],"tags":{},"roam":"","major":true,"x":17,"y":2},{"id":"locust_fields","name":"蝗灾的田垄","ch":"p4","sub":"小节一 · 金穗平原","brief":"烂到根的田垄。稻草人怀里，有人塞了一把带露水的新麦。","lore":"田垄在这里烂到了根：麦秆成片地伏倒，穗子黑得像烧过。锈色的螟蛾密密地贴在地皮上，把最后一点绿啃成沙沙的白噪。\n田埂尽头立着一个歪斜的稻草人，怀里却被人塞了一把新鲜麦穗——穗子还带着露水。","npcs":[],"exits":[{"d":"n","to":"harvest_village","label":"回穗安村","lock":""},{"d":"nw","to":"irrigation_sluice","label":"西北 · 引水的渠口","lock":""},{"d":"sw","to":"scarecrow_field","label":"西南 · 稻草人小径","lock":""}],"tags":{"wild":true},"roam":["locusts","husk"],"major":true,"x":14,"y":0},{"id":"old_mill","name":"老磨坊","ch":"p4","sub":"小节二 · 磨坊与守穗人","brief":"停了轮的老磨坊。磨盘上刻着半句被凿断的农谚。","lore":"磨坊的水轮停在水声里，风车的翼板断了一叶，斜指着天。门板虚掩着，门缝里漫出陈年的面粉味——和一股发甜的腐味。\n磨盘上的刻痕被人反复描过：是半句农谚，后半句被凿去了。","npcs":[],"exits":[{"d":"n","to":"warden_grove","label":"北 · 守穗人树林","lock":""},{"d":"w","to":"harvest_village","label":"回穗安村","lock":""},{"d":"up","to":"mill_loft","label":"上 · 磨坊阁楼","lock":""}],"tags":{},"roam":"","major":true,"x":17,"y":4},{"id":"warden_grove","name":"守穗人树林","ch":"p4","sub":"小节二 · 磨坊与守穗人","brief":"界石环抱的树林。金色的穗光在树冠间明灭，老妪拄镰立在树下。","lore":"树林边缘立着一圈界石，石上的穗纹被历代守穗人的手摸得发亮。林中麦穗状的树冠层层叠叠，金色的穗光在枝叶间明明灭灭。\n一座石灯笼守着林间小径的入口，灯芯里燃着一豆安静的金火。树下的老妪拄着一柄木镰，像从树根里长出来的一部分。","npcs":[{"name":"守穗人蓉婆婆","role":"守穗人一族 · 丰年祭坛的看护者"}],"exits":[{"d":"n","to":"harvest_altar","label":"北 · 丰年祭坛","lock":"祭坛前的五谷槽扣着石盖——排布不合农谚，谁也敲不开"},{"d":"s","to":"harvest_village","label":"回穗安村","lock":""},{"d":"e","to":"old_mill","label":"东 · 老磨坊","lock":""},{"d":"nw","to":"old_watchpost","label":"西北 · 守穗人旧哨","lock":""}],"tags":{"save":true},"roam":"","major":true,"x":16,"y":2},{"id":"harvest_altar","name":"丰年祭坛","ch":"p4","sub":"小节三 · 丰年祭","brief":"沉进大地的圆台祭坛。五谷槽扣着石盖，四角谷仓里的腐香甜得发腻。","lore":"林深处豁然开朗。丰年祭坛是一方沉进大地的圆台，坛心丰收之印的金光微弱地明灭，像一豆将尽的灯。\n坛前排着五座石槽，槽上扣着刻有穗纹的石盖。圆台四角，立着四座装满腐土的谷仓——腐香就从那里漫出来，甜得发腻。","npcs":[],"exits":[{"d":"s","to":"warden_grove","label":"回守穗人树林","lock":""}],"tags":{"boss":"腐穗巨灵 · 饕穰","seal":"丰收之印"},"roam":"","major":true,"x":17,"y":0},{"id":"thresh_floor","name":"打谷场","ch":"p4","sub":"小节一 · 金穗平原","brief":"火堆烧得正旺的打谷场。赶车的老汉招呼过路人坐下喝粥。","lore":"一片夯得平整的打谷场，场心的火堆烧得正旺，架着的陶锅里咕嘟着麦豆粥。四下码着金字的麦垛，垛顶在暮色里像一排圆滚滚的仓。\n一位赶车的老汉正给骡子喂料，看见你们，扬了扬手里的烟杆：「坐。出门人在外头，火堆不分生熟。」","npcs":[{"name":"老赶车车三爷","role":"金穗平原上跑了一辈子车的老把式"}],"exits":[{"d":"n","to":"field_shrine","label":"北 · 田头谷神庙","lock":""},{"d":"s","to":"wheat_maze","label":"南 · 麦垛迷宫","lock":""},{"d":"e","to":"irrigation_sluice","label":"东 · 引水的渠口","lock":""},{"d":"ne","to":"fair_ground","label":"东北 · 丰年前集","lock":""},{"d":"sw","to":"golden_road","label":"西南 · 回麦浪原","lock":""}],"tags":{"rest":"免费"},"roam":"","major":true,"x":11,"y":-4},{"id":"field_shrine","name":"田头谷神庙","ch":"p4","sub":"小节一 · 金穗平原","brief":"打谷场北头的谷神小庙。供碗里的麦饼，一炷半截的香。","lore":"小庙只有半人高，砖缝里长着谷莠子。庙里的谷神爷是新塑的，泥胎的手法笨拙，眉眼却捏得认真——一看就是庄稼人自己动手的作品。\n庙台的供碗里搁着几张麦饼，一炷香插在瓦灰里，烧到一半。碑上没有官样的碑文，只有农人自己刻的一行字：『种一粒，还一穗。』","npcs":[],"exits":[{"d":"s","to":"thresh_floor","label":"回 · 打谷场","lock":""}],"tags":{},"roam":"","major":false,"x":11,"y":-5},{"id":"irrigation_sluice","name":"引水的渠口","ch":"p4","sub":"小节一 · 金穗平原","brief":"闸口锈死的灌溉渠。老芦苇青得扎眼，渠壁水线下有个洞口。","lore":"灌溉渠在这里分出三股岔，闸口的木轮锈死在半升的位置，渠水瘦得只剩一条细流。\n渠边的老芦苇长得很旺——满平原的麦子都蔫了，就它们还青着。渠壁的水线以下，隐约有一方凿出来的洞口。","npcs":[],"exits":[{"d":"w","to":"thresh_floor","label":"回打谷场","lock":""},{"d":"se","to":"locust_fields","label":"东南 · 蝗灾的田垄","lock":""}],"tags":{"wild":true},"roam":"蚀穗螟群","major":true,"x":12,"y":-3},{"id":"wheat_maze","name":"麦垛迷宫","ch":"p4","sub":"小节一 · 金穗平原","brief":"麦垛垒成的孩子迷宫。垛壁的粉笔字写着「左直左就到心儿里」。","lore":"孩子们用麦垛垒的迷宫，一人多高，垛与垛之间只容一人侧身。垛壁上画满了粉笔涂鸦：歪歪扭扭的太阳，三条腿的马，还有一行反复描粗的字——「左直左就到心儿里」。\n往年这时节，这里该是全村最吵的地方。如今垛缝里只挂着蛛网。","npcs":[],"exits":[{"d":"n","to":"thresh_floor","label":"回打谷场","lock":""},{"d":"s","to":"gleaner_camp","label":"南 · 拾穗人的窝棚","lock":""}],"tags":{},"roam":"","major":false,"x":11,"y":-3},{"id":"gleaner_camp","name":"拾穗人的窝棚","ch":"p4","sub":"小节一 · 金穗平原","brief":"麦秸搭的拾穗人窝棚。老妇人在棚口捋穗头，手没有停过。","lore":"几座麦秸搭的窝棚歪歪地立着，棚前摊着晒席，席上是拾来的穗头——一大把空壳里，混着小半把还算饱满的麦粒。\n一位背包袱的老妇人坐在棚口，手里不停地把穗头捋进筐里。见你们过来，她往边上挪了挪，让出一截荫凉。","npcs":[{"name":"拾穗的荞婶","role":"蝗年里也没离开田的拾穗人"}],"exits":[{"d":"n","to":"wheat_maze","label":"回麦垛迷宫","lock":""},{"d":"w","to":"scarecrow_field","label":"西 · 稻草人小径","lock":""}],"tags":{"rest":"免费"},"roam":"","major":false,"x":11,"y":-2},{"id":"scarecrow_field","name":"稻草人小径","ch":"p4","sub":"小节一 · 金穗平原","brief":"稻草人排成行的小径。田垄正中的草人怀里，鼓鼓地揣着东西。","lore":"小径两边的田里立着一排稻草人，斗笠压得低低的。田垄正中那个的姿势最古怪——怀里揣着什么，圆鼓鼓地鼓着胸口。\n风一过，草人的袖子摆了摆，像在给人指路。","npcs":[],"exits":[{"d":"e","to":"gleaner_camp","label":"回拾穗人的窝棚","lock":""},{"d":"ne","to":"locust_fields","label":"东北 · 蝗灾的田垄","lock":""}],"tags":{"wild":true},"roam":["locusts","grainwisp"],"major":false,"x":12,"y":3},{"id":"fair_ground","name":"丰年前集","ch":"p4","sub":"小节一 · 金穗平原","brief":"搭了一半就冷清下来的年集。灯棚下的货郎在理货。","lore":"年集的棚子搭了一半就停了工。香烛摊、糖摊、农具摊还支着，摊主有一搭没一搭地守着，守摊的人比买东西的人多。\n集心的老槐下围着一圈人，在看人猜谷穗的谜。灯棚底下，一个扎苇草的货郎正在理货。","npcs":[{"name":"货郎老卜","role":"年集上没舍得收摊的货郎"}],"exits":[{"d":"nw","to":"harvest_village","label":"西北 · 回穗安村","lock":""},{"d":"sw","to":"thresh_floor","label":"西南 · 打谷场","lock":""}],"tags":{},"roam":"","major":true,"x":14,"y":-1},{"id":"granary_row","name":"谷仓后巷","ch":"p4","sub":"小节一 · 金穗平原","brief":"钉着木条的谷仓后巷。最里那间的墙根下，界石半埋在土里。","lore":"穗安村的谷仓排在村西北角，仓门都钉着交叉的木条，条上贴着封纸，纸色新旧不一——钉了一茬又钉一茬。\n最里那间的墙根下，一块界石半埋在土里。后巷窄得只容一人过，艾烟的气味在这里最浓。","npcs":[],"exits":[{"d":"se","to":"harvest_village","label":"东南 · 回穗安村","lock":""}],"tags":{"dungeon":"谷仓 · 封仓地窖","treasure":"谷窖的藏图"},"roam":"","major":true,"x":15,"y":2},{"id":"mill_loft","name":"磨坊阁楼","ch":"p4","sub":"小节二 · 磨坊与守穗人","brief":"守穗人学徒的阁楼。旧铺整整齐齐，窗台上压着一本日志。","lore":"磨坊的阁楼低矮，铺着守穗人学徒的旧铺，毯子卷得整整齐齐，草鞋在床边摆成一顺。\n窗台上搁着一盏干了的油灯，灯旁压着一本卷了角的日志。","npcs":[],"exits":[{"d":"down","to":"old_mill","label":"下 · 回磨坊","lock":""}],"tags":{},"roam":"","major":false,"x":17,"y":3},{"id":"old_watchpost","name":"守穗人旧哨","ch":"p4","sub":"小节二 · 磨坊与守穗人","brief":"界石圈外塌了半边的旧哨楼。断梯底下，陈年麦壳呜呜作响。","lore":"界石圈外的西北角上，立着一座塌了半边的木哨楼——守穗人一族的旧哨，梯子断在半腰。\n哨楼底下堆着陈年的麦壳，风从断口灌进去，呜呜地响。","npcs":[],"exits":[{"d":"se","to":"warden_grove","label":"东南 · 回守穗人树林","lock":""}],"tags":{"wild":true},"roam":["locusts","husk"],"major":true,"x":16,"y":1},{"id":"war_road","name":"战痕古道 · 界碑","ch":"p5","sub":"小节一 · 北望古战场","brief":"「止兵」界碑旁的古道。北面的荒原上，壕沟与断矛一直铺进雾里。","lore":"北行的路在一道倾斜的界碑前矮了下去。碑上刻着两个被风磨平大半的字，勉强认得出是「止兵」。\n界碑以北，大地像被一头巨兽犁过：塌陷的壕沟、半埋的轮辐、成片立着又倒下的矛杆，一直铺到天边铁灰色的雾里。\n风从北面来，带着铁锈味。艾莉娅拢紧斗篷：「一千年前，七位先王就是在这里把影裔军团挡下的。第五印『战争之印』，就沉眠在这片战场的最深处。」","npcs":[{"name":"渡鸦","role":"来历不明的行商"}],"exits":[{"d":"n","to":"rust_field","label":"北 · 铁锈荒原","lock":""},{"d":"s","to":"golden_road","label":"回金穗平原","lock":""},{"d":"w","to":"dusk_path","label":"西 · 暮色山道","lock":"古战场的事没有了结——北风里还没有钟声"},{"d":"ne","to":"vet_stall","label":"东北 · 老兵的酒摊","lock":""},{"d":"se","to":"deserter_hollow","label":"东南 · 塌坡地窖","lock":""}],"tags":{"shop":true,"rest":"4金币","save":true,"wild":true},"roam":"荒冢战影","major":true,"x":10,"y":-3},{"id":"rust_field","name":"铁锈荒原","ch":"p5","sub":"小节二 · 荒原与碑林","brief":"风声低鸣的荒原。壕沟与断矛保持着一千年前的阵形，西面是碑林，东北有紫烟。","lore":"荒原上的风声很低，像有一千个人贴着地面齐声呼吸。\n塌陷的壕沟纵横交错，沟底积着经年的锈水。成片的断矛插在土里，斜度整齐得可怕——那不是溃败的姿态，是军阵到死都没有散。\n西面立着一片灰白的石影，是碑林；东北方向，几缕紫色的烟直直地升上天际。","npcs":[{"name":"掘客犁嫂","role":"掘客行会 · 荒原班头"}],"exits":[{"d":"n","to":"banner_hill","label":"北 · 战旗高台","lock":""},{"d":"s","to":"war_road","label":"回界碑古道","lock":""},{"d":"e","to":"broken_ridge","label":"东 · 折戟丘","lock":""},{"d":"w","to":"memorial_grove","label":"西 · 亡者碑林","lock":""},{"d":"ne","to":"shadow_camp","label":"东北 · 影蚀辎重营","lock":""},{"d":"nw","to":"scrap_tent","label":"西北 · 拾荒窝棚","lock":""},{"d":"sw","to":"training_yard","label":"西南 · 演武场旧址","lock":""}],"tags":{"hub":true,"dungeon":"地脉裂隙 · 覆阵窟","save":true,"wild":true},"roam":"荒冢战影","major":true,"x":16,"y":-1},{"id":"scrap_tent","name":"拾荒窝棚","ch":"p5","sub":"小节二 · 荒原与碑林","brief":"荒原西北的拾荒窝棚。少年把捡来的旧物分门别类，擦得锃亮。","lore":"窝棚的帐布五颜六色，什么军的都有，缝补的针脚倒是一律的密。棚前摆着个自制的木分拣架：断矛归断矛，甲片归甲片，锈蚀的箭头单独一格——每一格都擦得发亮。\n棚主是个十三四岁的少年，腿上打着自绑的夹板，正拿一块磨石伺候一枚箭头，嘶啦，嘶啦，节奏稳得不像他这个年纪。","npcs":[{"name":"拾荒的锈钉","role":"靠捡战场旧物过活的少年"}],"exits":[{"d":"se","to":"rust_field","label":"回 · 铁锈荒原","lock":""}],"tags":{"wild":true},"roam":"","major":false,"x":15,"y":-2},{"id":"memorial_grove","name":"亡者碑林","ch":"p5","sub":"小节二 · 荒原与碑林","brief":"刻满名字的碑林。坡顶无名将军碑前燃着长明火，碑影里立着一个亡魂。","lore":"千百块石碑沿着坡地层层而立，碑身上刻满了名字——密得像另一种年轮。风穿过碑林的缝隙，呜咽声自动放轻。\n坡顶立着一块无名的将军碑，碑前长明着一点豆大的火。碑影里拄着一个人形的影子，见了你们，缓缓抬起手，行了一个一千年前军中的礼。","npcs":[{"name":"守碑的老兵","role":"碑林间不散的亡魂"}],"exits":[{"d":"e","to":"rust_field","label":"回荒原","lock":""},{"d":"w","to":"medic_tent","label":"西 · 随军医旧帐","lock":""},{"d":"sw","to":"watchfire_glade","label":"西南 · 亡者的篝火","lock":""}],"tags":{"save":true},"roam":"","major":true,"x":15,"y":-1},{"id":"broken_ridge","name":"折戟丘","ch":"p5","sub":"小节二 · 荒原与碑林","brief":"断矛密布的土丘。丘顶折断的长矛上挂着半面残旗。","lore":"土丘上的断矛密得像收割前的麦子。传令兵的号角、辎重车的轮辐、半面撕烂的旗，全都陷在齐踝的锈土里。\n丘顶插着一杆最长的矛，矛尖折断的地方，挂着一面只剩一个角的军旗，风一过，猎猎地响。","npcs":[],"exits":[{"d":"w","to":"rust_field","label":"回荒原","lock":""}],"tags":{"wild":true},"roam":"荒冢战影","major":true,"x":17,"y":-1},{"id":"bone_tower","name":"白骨哨塔","ch":"p5","sub":"小节二 · 荒原与碑林","brief":"矛杆与盾片架成的哨塔。塔顶的瞭望口还朝着四面八方。","lore":"一座用矛杆和盾片架起来的哨塔立在丘顶，一千年来被风沙磨得发白。塔身的缝隙里，还卡着当年哨兵的遗骨。\n塔顶的瞭望口朝着四面八方——当年站在这里的人，看得比谁都远。","npcs":[],"exits":[{"d":"s","to":"disarm_pit","label":"南 · 缴械坑","lock":""},{"d":"e","to":"beacon_ruin","label":"东 · 烽燧残台","lock":""},{"d":"w","to":"rust_field","label":"回荒原","lock":""}],"tags":{},"roam":"","major":true,"x":17,"y":-2},{"id":"shadow_camp","name":"影蚀辎重营","ch":"p5","sub":"小节二 · 荒原与碑林","brief":"扎在壕沟夹角里的营盘。中央的竖井吊着锈死的古渠石条。","lore":"营盘扎在两道壕沟的夹角里，黑曜石凿的帐篷一座挨一座，紫焰灯把每一道帐缝都照得雪亮。\n营地中央挖着一口深不见底的竖井，辘轳吱呀作响——吊上来的不是土，是一段一段锈死的古渠石条。\n营里没有喊杀声。影蚀们沉默地干活，沉默地换岗，像一支在替谁赶工的工兵队。","npcs":[],"exits":[{"d":"e","to":"rusty_vault","label":"东 · 影蚀石料场","lock":""},{"d":"sw","to":"rust_field","label":"回荒原","lock":""}],"tags":{},"roam":"","major":true,"x":16,"y":-2},{"id":"banner_hill","name":"战旗高台","ch":"p5","sub":"小节三 · 战旗高台","brief":"黑曜石高台。五面残旗垂得笔直，主旗杆心里透着暗金的光。","lore":"高台由整块黑曜石凿成，五根旗杆环台而立，五面残旗垂得笔直——一千年的风，都没能把它们吹展开。\n台心插着一杆最高的主旗，旗杆心里透出一点暗金的光，一明，一灭，像压在旗布下的心跳。\n台上，一名拄着断矛的锈甲巨影背对你们而立，像已经站成了高台的一部分。","npcs":[],"exits":[{"d":"s","to":"rust_field","label":"回荒原","lock":""}],"tags":{"boss":"影蚀战将 · 断矛","seal":"战争之印"},"roam":"","major":true,"x":17,"y":-3},{"id":"vet_stall","name":"老兵的酒摊","ch":"p5","sub":"小节一 · 北望古战场","brief":"界碑旁的旧酒摊。独眼的摊主倒酒的手稳得像在填药。","lore":"界碑东北的避风处支着一副旧酒摊：一缸浊酒，两只粗碗，摊布上的补丁摞着补丁。\n摊主是个独眼的老头，空眼窝上罩着一块磨旧的军皮。他给每只碗里倒酒的手，稳得像在给枪膛填药。","npcs":[{"name":"独眼蔡伯","role":"卖酒的——也收容不敢回家的老兵"}],"exits":[{"d":"n","to":"ridge_grave","label":"北 · 界碑后的土丘","lock":""},{"d":"sw","to":"war_road","label":"回界碑古道","lock":""}],"tags":{},"roam":"","major":true,"x":12,"y":-5},{"id":"ridge_grave","name":"无名什长墓","ch":"p5","sub":"小节一 · 北望古战场","brief":"界碑北面的土丘。无名木碑上，钉着一枚锈死的铜哨扣。","lore":"土丘顶上立着一块木碑，没有名字，只钉着一枚早锈死的铜哨扣。碑下的坟头收拾得干干净净——看得出，每年都有人来扫，扫的人如今也老得扫不动了。\n木碑上刻着一行字，笔画是行伍的力道：『戍卫营雷公讳万山之位。魂归北望，哨归故人。』","npcs":[],"exits":[{"d":"s","to":"vet_stall","label":"回 · 老兵的酒摊","lock":""}],"tags":{},"roam":"","major":false,"x":12,"y":-8},{"id":"deserter_hollow","name":"逃兵的地窖","ch":"p5","sub":"小节一 · 北望古战场","brief":"塌坡下的废弃地窖。深处的人影攥着短刃，往阴影里缩。","lore":"界碑东南的塌坡下，半扇朽门虚掩着——门后是一孔废弃的戍堡地窖。\n地窖深处缩着一个人影，听见动静，猛地往阴影里缩了缩，手里攥着一柄磨得极薄的短刃。","npcs":[{"name":"逃兵「半截舌」","role":"舌头被割了半截、再说不清话的逃兵"}],"exits":[{"d":"ne","to":"war_road","label":"回界碑古道","lock":""}],"tags":{},"roam":"","major":true,"x":9,"y":-2},{"id":"training_yard","name":"演武场旧址","ch":"p5","sub":"小节二 · 荒原与碑林","brief":"石锁与箭垛还留在原处的演武场。土被一千年前的脚步踩得瓷实。","lore":"一片被踩得瓷实的空场，边上的石锁还码在原处，最大的那尊上刻着「二百斤」。箭垛歪了一排，垛心的箭簇锈成了红须。\n一千年前的操练号子早散了，可空场上的土，还是硬得硌脚。","npcs":[],"exits":[{"d":"ne","to":"rust_field","label":"回荒原","lock":""}],"tags":{"wild":true},"roam":"荒冢战影","major":false,"x":16,"y":4},{"id":"medic_tent","name":"随军医旧帐","ch":"p5","sub":"小节二 · 荒原与碑林","brief":"碑林西侧的旧军帐。药架一尘不染，半透明的军医还在捣药。","lore":"一座支在碑林西侧的旧军帐，帐布早被风撕成了绺，帐内的药架却擦得干干净净——一千年了，一尘不染。\n药架前立着一个半透明的影子，正低头捣药。杵起，杵落，没有声音。","npcs":[{"name":"随军医的残影","role":"不肯散去的军帐亡魂"}],"exits":[{"d":"e","to":"memorial_grove","label":"回亡者碑林","lock":""},{"d":"sw","to":"watchfire_glade","label":"西南 · 亡者的篝火","lock":""}],"tags":{},"roam":"","major":false,"x":15,"y":0},{"id":"watchfire_glade","name":"亡者的篝火","ch":"p5","sub":"小节二 · 荒原与碑林","brief":"碑林西南的暗金篝火。围坐的披甲影子挪了挪，让出空位。","lore":"碑林西南的洼地里燃着一堆火。火是暗金的，不烫，烟往天上走，走得笔直。\n火边围坐着一圈披甲的影子，谁也不说话，只是往火里添着各自带来的旧箭杆。看见你们，他们往旁边挪了挪，让出一段空位。","npcs":[],"exits":[{"d":"ne","to":"memorial_grove","label":"回亡者碑林","lock":""}],"tags":{"rest":"免费"},"roam":"","major":false,"x":15,"y":1},{"id":"beacon_ruin","name":"烽燧残台","ch":"p5","sub":"小节二 · 荒原与碑林","brief":"塌了半边烽房的烽燧残台。台顶的积薪朽成黑土。","lore":"折戟丘东面立着一座烽燧的残台，台顶的烽房塌了半边，积薪早就朽成了黑土。\n台下石缝里塞着一卷油布——值烽人留下的东西。","npcs":[],"exits":[{"d":"w","to":"broken_ridge","label":"回折戟丘","lock":""}],"tags":{"dungeon":"烽燧 · 值烽暗室","wild":true},"roam":"荒冢战影","major":true,"x":18,"y":-2},{"id":"disarm_pit","name":"缴械坑","ch":"p5","sub":"小节二 · 荒原与碑林","brief":"码满锈兵器的大坑。坑沿石桩上「止兵」二字，坑底垫石方正。","lore":"折戟丘南面陷着一口大坑，坑里层层叠叠码满了缴来的兵器——矛、戟、剑、弩，锈成了一整块铁山。\n坑沿立着半截石桩，桩上「止兵」二字还认得出。坑底最深处，垫着一块方方正正的垫石。","npcs":[],"exits":[{"d":"n","to":"broken_ridge","label":"回折戟丘","lock":""}],"tags":{"treasure":"军资窖图","wild":true},"roam":"荒冢战影","major":true,"x":17,"y":1},{"id":"rusty_vault","name":"影蚀石料场","ch":"p5","sub":"小节二 · 荒原与碑林","brief":"码放着编号古渠石条的料场。工棚前紫焰灯雪亮。","lore":"辎重营东面的洼地被辟成了料场：一段一段锈死的古渠石条按次序码放，石条上凿着编号与箭头。\n料场深处支着几顶工棚。棚前的紫焰灯把每道凿痕都照得雪亮——这条「路」修得很认真。","npcs":[],"exits":[{"d":"w","to":"shadow_camp","label":"回影蚀辎重营","lock":""}],"tags":{"wild":true},"roam":"锈甲哨卫","major":true,"x":18,"y":-1},{"id":"dusk_path","name":"暮色山道","ch":"p6","sub":"小节一 · 暮色山道","brief":"浸在昏黄暮色里的山道。钟声很慢，很沉，一声与一声隔得极长。","lore":"山道贴着崖壁向西盘升。暮色在这里浓得反常——明明是晌午，林梢却浸在一片化不开的昏黄里。\n风里的钟声越来越清晰：很慢，很沉，一声与一声之间隔得极长，像有人在数着什么。\n「暮钟，」艾莉娅侧耳听着，「传说它一响，影渊那位就要多睡一百年。可最近这几声……间隔越来越长了。」","npcs":[],"exits":[{"d":"n","to":"abbey_gate","label":"北 · 暮色修道院","lock":""},{"d":"s","to":"bell_foundry","label":"南 · 废弃的铸钟坊","lock":""},{"d":"e","to":"war_road","label":"回界碑古道","lock":""},{"d":"w","to":"watchman_path","label":"西 · 守夜人小径","lock":""},{"d":"ne","to":"gate_shrine","label":"东北 · 道旁香客祠","lock":""}],"tags":{"save":true,"wild":true},"roam":"缄默修士","major":true,"x":8,"y":-3},{"id":"gate_shrine","name":"道旁香客祠","ch":"p6","sub":"小节一 · 暮色山道","brief":"山道崖边的香客小祠。香脚密得插不进新的，供台上摆着草鞋与干饼。","lore":"小祠只有一进门，供的也不是什么正神——一尊无字的神位，前面摆着草鞋、鞋垫、半块干饼。山道上的香客走乏了都来这儿歇，供什么全看兜里有什么。\n祠角的木杆上插满了烧尽的香脚，密得插不进新的。一位跛脚的老香客正往杆上续香，动作慢，却一支都没插歪。","npcs":[{"name":"跛脚香客","role":"三十年来替山道守祠续香的人"}],"exits":[{"d":"sw","to":"dusk_path","label":"回 · 暮色山道","lock":""}],"tags":{},"roam":"","major":true,"x":9,"y":-4},{"id":"bell_foundry","name":"废弃的铸钟坊","ch":"p6","sub":"小节一 · 暮色山道","brief":"溪涧旁的废弃铸钟坊。齐人高的钟模前，哑姑娘低头修着花纹。","lore":"沟底的棚子塌了半边，另一半还撑着：化铜的炉膛、配泥的陶槽、靠墙立着的五六座泥范——最大的一座齐人高，是口没铸完的钟的外模。\n模子前的矮凳上坐着个年轻姑娘，正拿小錾子修模上的花纹。听见脚步，她转过身来——喉咙那里有一道旧疤。她指了指自己的嘴，摆了摆手，又指了指地上的炭条。","npcs":[{"name":"哑姑","role":"铸钟匠家的后人，用炭条说话"}],"exits":[{"d":"n","to":"dusk_path","label":"回 · 暮色山道","lock":""}],"tags":{"rest":"免费"},"roam":"","major":true,"x":7,"y":-1},{"id":"abbey_gate","name":"暮色修道院 · 山门","ch":"p6","sub":"小节一 · 暮色山道","brief":"包铁橡木门的山门。石阶干净，门楼两侧的阴影里却缠着紫雾。","lore":"修道院的山门是两扇包铁的橡木门，门环上缠着褪色的祈绳。门前的石阶扫得干干净净——有人还在这里修行。\n可门楼两侧的阴影里，几道黑袍身影正贴着墙根游走，紫雾顺着他们的袍角淌下来。","npcs":[],"exits":[{"d":"n","to":"abyss_mouth","label":"北 · 影渊谷口","lock":"钟楼的事没有了结——影渊还轮不到你"},{"d":"s","to":"dusk_path","label":"回暮色山道","lock":""},{"d":"e","to":"cloister_walk","label":"东 · 缄默回廊","lock":""},{"d":"w","to":"churchyard","label":"西 · 墓园","lock":""}],"tags":{"hub":true,"save":true},"roam":"","major":true,"x":13,"y":-3},{"id":"vespers_hall","name":"修道院 · 晚课堂","ch":"p6","sub":"小节二 · 晚课与静室","brief":"烛火成排的晚课堂。修士们低声诵经，老修士坐在墙角蒲团上。","lore":"晚课堂里烛火成排，木凳上跪坐着数十名修士，诵经声压得极低、极稳，像退潮时的海。\n讲经台边立着一座一人高的木架，架上摊着一部厚得像门板的圣咏书。墙角的蒲团上，坐着那位灰衣老修士。\n西墙上开着一道小门，门楣上刻着两个字：静室。北面的祭坛后，是通往钟楼的旋梯。","npcs":[{"name":"老修士安瑟姆","role":"暮色修道院最后一位听钟人"}],"exits":[{"d":"n","to":"bell_lower","label":"北 · 钟楼","lock":""},{"d":"s","to":"abbey_gate","label":"出山门","lock":""},{"d":"e","to":"scriptorium","label":"东 · 缮写室","lock":""},{"d":"w","to":"quiet_cell","label":"西 · 静室","lock":""}],"tags":{},"roam":"","major":true,"x":13,"y":-4},{"id":"quiet_cell","name":"修道院 · 静室","ch":"p6","sub":"小节二 · 晚课与静室","brief":"一床一凳一盏灯的静室。窗台上有修士们匀出来的干粮。","lore":"一间狭小的静室，一床、一凳、一盏灯。窗台上摆着修士们匀出来的干粮和一壶温水，还带着体温。\n墙上挂着一幅褪色的字：『为一切人，成一切声。』","npcs":[],"exits":[{"d":"e","to":"vespers_hall","label":"回晚课堂","lock":""},{"d":"w","to":"herb_garden","label":"西 · 药草园","lock":""}],"tags":{"rest":"3金币"},"roam":"","major":false,"x":9,"y":-3},{"id":"bell_lower","name":"钟楼 · 下层","ch":"p6","sub":"小节三 · 钟楼之夜","brief":"三口巨钟垂在横梁上。顶层的木门闩着三道闩：钟鸣三巡，闩落门开。","lore":"旋梯的尽头是一座圆形的钟室。三口钟从横梁上垂下：最大的那口绿锈斑驳，钟身刻着「归人」；一口刻着「亡者」，一口刻着「生者」。\n通往顶层的木门闩着三道闩——门楣上写着：钟鸣三巡，闩落门开。\n石阶旁的暗格里塞着守钟人的杂物，一根不知第几任守钟人留下的麻绳还垂在钟绳旁。","npcs":[],"exits":[{"d":"s","to":"vespers_hall","label":"下旋梯 · 回晚课堂","lock":""},{"d":"up","to":"bell_top","label":"上 · 钟楼顶层","lock":"三道闩纹丝不动——钟鸣三巡，闩落门开"}],"tags":{"save":true},"roam":"","major":true,"x":13,"y":-5},{"id":"bell_top","name":"钟楼 · 顶层","ch":"p6","sub":"小节三 · 钟楼之夜","brief":"四面漏风的钟室顶层。暮钟之印悬在钟梁上，黑袍的圣咏者悬在大钟旁。","lore":"顶层的钟室四面漏风，暮钟之印就悬在大钟的钟梁上，幽蓝的光随着一声不存在的钟鸣缓缓荡漾。\n一道黑袍的身影悬在大钟旁，像停驻在琴弦上的一只蛾。她没有脸——只有一道唱着圣歌的、缓缓开合的缝。","npcs":[],"exits":[{"d":"down","to":"bell_lower","label":"退回钟室下层","lock":""}],"tags":{"boss":"影蚀圣咏者 · 夜祷","seal":"暮钟之印"},"roam":"","major":true,"x":12,"y":-7},{"id":"watchman_path","name":"守夜人小径","ch":"p6","sub":"小节一 · 暮色山道","brief":"山道西侧的打柴小径。柴棚下的炭火上燎着山蘑，香气扑鼻。","lore":"山道西侧岔出一条更窄的小径，路面被柴担磨得光滑——有人常年在这儿打柴、走路。\n径边搭着一间柴棚，棚下码着劈好的柴，码得像一段矮墙。炭火上燎着几只山蘑，香气直往鼻子里钻。","npcs":[{"name":"守林人老椴","role":"替修道院守了三十年山林的樵夫"}],"exits":[{"d":"e","to":"dusk_path","label":"回暮色山道","lock":""},{"d":"w","to":"hermit_cell","label":"西 · 隐修的洞窟","lock":""}],"tags":{"wild":true},"roam":"缄默修士","major":true,"x":6,"y":-3},{"id":"hermit_cell","name":"隐修的洞窟","ch":"p6","sub":"小节一 · 暮色山道","brief":"崖壁上的隐修洞窟。石凳上摊着半册手抄的经页。","lore":"崖壁上凿出的一孔洞窟，洞里的石床、石凳、石灯一应俱全，都被前人的手磨得温润。\n石凳上摊着一册手抄的经页，字迹清瘦，抄到一半断了——最后一行墨迹洇开，像笔被人从主人手里拿走了。","npcs":[],"exits":[{"d":"e","to":"watchman_path","label":"回守夜人小径","lock":""}],"tags":{"rest":"免费"},"roam":"","major":true,"x":3,"y":-4},{"id":"churchyard","name":"修道院墓园","ch":"p6","sub":"小节一 · 暮色山道","brief":"成排碑碣的墓园。最深处一座石棺虚掩着棺盖，烛台的蜡泪是新的。","lore":"山门西侧的坡地上立着成排的石碑，碑上刻满修士的名讳。最深处一座石棺独占一方，棺盖虚掩着。\n棺前的香炉冷了很久，可炉灰里插着的烛台，蜡泪是新凝的——有人常来这儿坐。","npcs":[],"exits":[{"d":"n","to":"relic_vault","label":"北 · 圣物龛室","lock":""},{"d":"e","to":"abbey_gate","label":"回山门","lock":""}],"tags":{"dungeon":"墓园 · 地下骨库","wild":true},"roam":"墓园蚀影","major":true,"x":10,"y":-4},{"id":"relic_vault","name":"圣物龛室","ch":"p6","sub":"小节一 · 暮色山道","brief":"只供一方石龛的龛室。龛后的地砖颜色深得反常。","lore":"墓园坡顶的独立龛室，一室只供一方石龛，龛上供着历代守龛人传下的圣物——大多空了位，只余标签。\n龛后的地砖有一块颜色更深。室角的柜子上，香烛码得整整齐齐。","npcs":[],"exits":[{"d":"s","to":"churchyard","label":"回墓园","lock":""}],"tags":{"treasure":"圣物龛图"},"roam":"","major":true,"x":10,"y":-6},{"id":"cloister_walk","name":"缄默回廊","ch":"p6","sub":"小节一 · 暮色山道","brief":"烛芯爆花也听得见的回廊。缄默修士以字板代言，廊角的字板写得密密麻麻。","lore":"山门东侧的回廊安静得能听见烛芯爆花。廊柱之间，缄默修士们各自静立，嘴唇上的黑线缝得整整齐齐。\n每根廊柱上都挂着一块木牌——修士们以字代言。一个年纪最小的修士立在廊角，面前的字板写得密密麻麻。","npcs":[{"name":"廊角的小修士","role":"入寺最晚、也最想说话的缄默修士"}],"exits":[{"d":"w","to":"abbey_gate","label":"回山门","lock":""}],"tags":{},"roam":"","major":true,"x":14,"y":-3},{"id":"scriptorium","name":"修道院缮写室","ch":"p6","sub":"小节二 · 晚课与静室","brief":"烛火通明的缮写室。案角的借阅簿记着几百年的出借记录。","lore":"缮写室里烛火通明，长案上摊着抄到一半的经卷，鹅毛笔插在墨盂里。抄经的修士见了你们，指指门边的告示牌，又指指耳朵——缄默。\n案角的借阅簿摊开着，纸页边角卷曲，密密麻麻记着几百年的出借记录。","npcs":[],"exits":[{"d":"n","to":"refectory","label":"北 · 斋堂","lock":""},{"d":"w","to":"vespers_hall","label":"回晚课堂","lock":""}],"tags":{},"roam":"","major":false,"x":14,"y":-4},{"id":"refectory","name":"修道院斋堂","ch":"p6","sub":"小节二 · 晚课与静室","brief":"长桌发白的斋堂。灶上的麦粥咕嘟着，掌勺的老修士请你喝粥。","lore":"斋堂的长桌擦得发白，桌上一排陶碗倒扣着，灶上的大锅咕嘟着麦粥——修士们的日子清苦，锅却是热的。\n掌勺的老修士朝你比了个「请」的手势，又指指粥锅。","npcs":[],"exits":[{"d":"s","to":"scriptorium","label":"回缮写室","lock":""}],"tags":{},"roam":"","major":false,"x":14,"y":-6},{"id":"herb_garden","name":"药草园","ch":"p6","sub":"小节二 · 晚课与静室","brief":"畦垄整齐的药草园。分拣药草的修士把话都刻在木牌上。","lore":"静室西侧的一方小园，畦垄整整齐齐：安神草、清心兰、止痛蒿，每一垄都插着画着图样的木牌——园子的主人不说话，字全刻在牌上。\n垄边坐着一位手上有旧茧的修士，正低头把晒干的草分拣进藤筐。","npcs":[{"name":"种药的墨手","role":"以字代言的药师修士"}],"exits":[{"d":"e","to":"quiet_cell","label":"回静室","lock":""}],"tags":{},"roam":"","major":true,"x":7,"y":-3},{"id":"abyss_mouth","name":"影渊 · 谷口","ch":"fin","sub":"终章前夜 · 影渊谷口","brief":"裂谷边缘。血月下的黑曜石要塞，雾海之上横着唯一的独石桥。","lore":"山道在暮色尽头断了——大地在这里裂开一道深不见底的伤口。\n黑曜石铸成的要塞攀附在裂谷边缘，像一只趴在伤口上饮血的蛛。血月悬在尖塔之上，鸦群绕塔三匝。\n要塞唯一的正路，是一座悬在雾海之上的独石桥。桥头立在暮色里，像世界尽头的界碑。","npcs":[{"name":"渡鸦","role":"来历不明的行商"}],"exits":[{"d":"n","to":"stone_bridge","label":"北 · 独石桥","lock":""},{"d":"s","to":"abbey_gate","label":"回暮色修道院","lock":""},{"d":"e","to":"raven_depot","label":"东 · 谷口旧货栈","lock":""},{"d":"w","to":"cliff_channel","label":"西 · 崖壁暗渠","lock":""},{"d":"se","to":"dawn_look","label":"东南 · 黎明回望台","lock":""},{"d":"sw","to":"last_farm","label":"西南 · 谷口农舍","lock":""}],"tags":{"hub":true,"shop":true,"rest":"免费","save":true},"roam":"","major":true,"x":13,"y":-6},{"id":"last_farm","name":"谷口 · 最后一户","ch":"fin","sub":"终章前夜 · 影渊谷口","brief":"要塞墙下的最后一户农家。劈柴声与搅汤声，都没停过。","lore":"这间农舍离影渊要塞的城墙不到一里地，是谷口最后一户没走的人家。屋檐下挂着一串串风干的山蘑，院角的菜畦绿得固执。\n一对老夫妇在灶前忙活。老头劈柴，老太太搅着一锅热汤，两个人的动作都不快，却谁也没停过——像是用干活这件事，跟门外那座要塞对峙。","npcs":[{"name":"佟老爹与佟婆婆","role":"谷口最后一户——儿子被征进了要塞"}],"exits":[{"d":"ne","to":"abyss_mouth","label":"回 · 影渊谷口","lock":""}],"tags":{},"roam":"","major":true,"x":12,"y":-4},{"id":"stone_bridge","name":"影渊 · 独石桥","ch":"fin","sub":"终章前夜 · 影渊谷口","brief":"悬在雾海上的独石桥。桥下的巨影缓缓游弋，桥头守将按剑而立。","lore":"独石桥悬在雾海之上，桥面窄得只容两人并行。桥板之下，雾海深处有巨大的东西缓缓游弋，每一次摆尾，桥身都轻轻一颤。\n桥头，要塞的号角一声接一声，像在替谁数着进门的步子。","npcs":[],"exits":[{"d":"n","to":"fortress_court","label":"北 · 要塞内庭","lock":"桥头守将的黑剑还横在桥心"},{"d":"s","to":"abyss_mouth","label":"退回谷口","lock":""},{"d":"nw","to":"broken_banner_slope","label":"西北 · 折旗坡","lock":""}],"tags":{},"roam":"","major":true,"x":13,"y":-7},{"id":"cliff_channel","name":"影渊 · 崖壁暗渠","ch":"fin","sub":"终章前夜 · 影渊谷口","brief":"崖壁枯藤后的暗渠。冰冷的渠水里，凿痕崭新，紫光一节一节。","lore":"暗渠的入口藏在崖壁的枯藤后，渠水冰得刺骨。头顶的石缝间漏下紫色的微光，把水面染成一节一节的暗紫。\n渠壁上留着崭新的凿痕——影蚀工兵的手艺。这条「路」，是他们替谁挖的，如今倒方便了你们。","npcs":[],"exits":[{"d":"n","to":"fortress_court","label":"北 · 要塞内庭","lock":"暗渠还没走通"},{"d":"e","to":"abyss_mouth","label":"退回谷口","lock":""}],"tags":{},"roam":"","major":true,"x":12,"y":-6},{"id":"fortress_court","name":"影渊要塞 · 内庭","ch":"fin","sub":"终章前夜 · 影渊谷口","brief":"紫焰灯柱围出的内庭。尽头主堡巨门上的眼睛浮雕，静静地「看」着来人。","lore":"要塞内庭。紫焰灯柱围出一圈空场，尽头是通往主堡的巨门——门上没有锁，只有一只睁开的眼睛浮雕。\n灯柱的影子安安静静。整座要塞的守军像是被谁撤空了——只剩巨门之后，某种缓慢的、黏稠的声音，像心跳，又像很多年前的哭声。","npcs":[{"name":"掘客哑叔","role":"掘客行会 · 唯一下过缴名巷的人"}],"exits":[{"d":"s","to":"stone_bridge","label":"南 · 独石桥","lock":"得先从正门杀进来，才谈得上退路"},{"d":"e","to":"dark_vestibule","label":"东 · 无光前厅","lock":""},{"d":"w","to":"cliff_channel","label":"西 · 崖壁暗渠","lock":"这一侧没有门——除非你从暗渠来"},{"d":"sw","to":"dungeon_cage","label":"西南 · 地牢","lock":""},{"d":"up","to":"throne_hall","label":"上 · 主堡王座厅","lock":""}],"tags":{"dungeon":"影渊 · 无光地牢","rest":"免费","save":true},"roam":"","major":true,"x":13,"y":-8},{"id":"throne_hall","name":"影渊 · 王座大厅","ch":"fin","sub":"终章 · 王座与黎明","brief":"高得望不见顶的王座大厅。黑曜王座上，那道身影静静看着你。","lore":"王座大厅比想象中更高，高到烛台只是星点。黑曜王座盘踞在大厅尽头，紫焰在盆中静静燃烧。\n他坐在那里。像已经坐了一千年，也像刚刚落座。黑甲上流转着极淡的紫光，双角如断折的王冠。","npcs":[],"exits":[{"d":"down","to":"fortress_court","label":"退回内庭","lock":""}],"tags":{"boss":"暗影君主 · 莫格拉斯","seal":"深渊之印"},"roam":"","major":true,"x":13,"y":-9},{"id":"raven_depot","name":"影渊 · 谷口旧货栈","ch":"fin","sub":"终章前夜 · 影渊谷口","brief":"谷口东侧的「鸦记」货栈。一面墙的木牌，每块一个名字。","lore":"谷口东侧立着一座老货栈——黑曜石的裂谷边上，竟有这样一座人气的木楼，门楣的旧匾写着「鸦记」。\n栈内一面墙上挂满了小木牌，每块牌上一个名字。墙上没有价目，只有名字——密密麻麻，从墙根排到房梁。\n柜台后没有人。灶上的水却开着，像主人刚离开，又像随时会回来。","npcs":[],"exits":[{"d":"w","to":"abyss_mouth","label":"回谷口岩檐","lock":""}],"tags":{},"roam":"","major":true,"x":15,"y":-6},{"id":"dawn_look","name":"影渊 · 黎明回望台","ch":"fin","sub":"终章前夜 · 影渊谷口","brief":"朝南的星光石台。来路在脚下铺开：山影、战场、麦浪与海。","lore":"谷口东南的一处天然石台，血月照不到这里——台面朝着南方，被来路的星光洗得发白。\n从这里望下去：黑崖栈道、暮色的山影、古战场的轮廓、金穗平原的麦浪，一直铺到海的那头。","npcs":[],"exits":[{"d":"nw","to":"abyss_mouth","label":"回谷口岩檐","lock":""}],"tags":{},"roam":"","major":true,"x":14,"y":-5},{"id":"broken_banner_slope","name":"影渊 · 折旗坡","ch":"fin","sub":"终章前夜 · 影渊谷口","brief":"插满断旗杆的缓坡。坡脚的石缝底下埋着一窖旧旗，石缝里一杆巴掌大的小残旗还没烂透。","lore":"独石桥西北的缓坡上，插满了折断的旗杆——一千年来，凡想强攻要塞的军队，旗都倒在了这里。\n坡脚塌陷出一窝乱石，石缝间斜插着半截旗杆——插法不像倒下的，倒像有人把整窖的旗，连杆埋进了坡骨里。\n坡顶的风很大。一杆最矮的小残旗倒插在石缝里，旗面只剩巴掌大，却还没烂透。","npcs":[],"exits":[{"d":"se","to":"stone_bridge","label":"回独石桥","lock":""}],"tags":{"dungeon":"折旗坡 · 埋旗的窖","wild":true},"roam":"荒冢战影","major":true,"x":11,"y":-8},{"id":"dungeon_cage","name":"影渊 · 地牢","ch":"fin","sub":"终章前夜 · 影渊谷口","brief":"铁栅锈红的空牢房。最深处一间牢门紧锁，门缝里有人咳嗽。","lore":"内庭西南的地牢陷在黑曜石里，一排排牢空的铁栅锈得发红。多数牢门开着——里面的「囚犯」早被转运去了别处。\n只有最深处一间牢门紧锁。门缝里，有人压着嗓子咳嗽，咳得整座地牢都在回响。","npcs":[{"name":"信使罗经","role":"女王亲信营的信使"}],"exits":[{"d":"ne","to":"fortress_court","label":"回内庭","lock":""}],"tags":{},"roam":"","major":true,"x":11,"y":-6},{"id":"dark_vestibule","name":"影渊 · 无光前厅","ch":"fin","sub":"终章 · 王座与黎明","brief":"一盏灯也不剩的前厅。侧墙上有排得很规矩的凿刻铭文。","lore":"巨门侧厅的前厅，紫焰灯到这里一盏也不剩——黑得纯粹，黑得像一口竖着的井。\n侧墙上隐约有凿出来的铭文，一字一行，排得很规矩。厅角立着一座封石，石缝里透出陈年的火漆气。","npcs":[],"exits":[{"d":"w","to":"fortress_court","label":"回内庭","lock":""}],"tags":{},"roam":"","major":true,"x":14,"y":-8}],"dungeons":[{"id":"well_depths","name":"井底 · 无回廊","at":"grayridge_well","size":"large","floors":3,"boss":"井底吞噬者","floorNames":["坠砖道","无回廊","磨牙的巢"]},{"id":"vein_depths","name":"星髓矿脉 · 深巷","at":"frost_mine","size":"large","floors":4,"boss":"星髓之眼","floorNames":["旧采矿道","星髓巷","灯灭的地方","深巷之底"]},{"id":"war_depths","name":"地脉裂隙 · 覆阵窟","at":"rust_field","size":"large","floors":4,"boss":"陷阵的亡帅","floorNames":["塌陷层","锈水道","千人坑","覆阵窟"]},{"id":"abyss_depths","name":"影渊 · 无光地牢","at":"fortress_court","size":"large","floors":5,"boss":"无光典狱长","floorNames":["无光阶","缴名巷","黑牢","渊喉","典狱之座"]},{"id":"kiln_den","name":"炭窑 · 塌膛兽窠","at":"charcoal_kiln","size":"small","floors":1,"boss":"烟皮狼王","floorNames":["窑底兽窠"]},{"id":"quarry_seam","name":"料场 · 无面石龛","at":"old_quarry","size":"small","floors":1,"boss":"无面的石胎","floorNames":["断层龛室"]},{"id":"westwell_channel","name":"老井 · 井底暗渠","at":"city_well","size":"small","floors":2,"boss":"暗渠收人差","floorNames":["井底横渠","没人的水堂"]},{"id":"slipway_tow","name":"船坞 · 灌水缆道","at":"old_dockyard","size":"small","floors":2,"boss":"负缆的溺夫","floorNames":["灌水缆道","坞底的缆桩"]},{"id":"granary_cellar","name":"谷仓 · 封仓地窖","at":"granary_row","size":"small","floors":1,"boss":"地窖囤主","floorNames":["封仓地窖"]},{"id":"beacon_stoke","name":"烽燧 · 值烽暗室","at":"beacon_ruin","size":"small","floors":2,"boss":"值烽的哨长","floorNames":["火房暗道","值烽的火塘"]},{"id":"bone_vault","name":"墓园 · 地下骨库","at":"churchyard","size":"small","floors":2,"boss":"守骨的司库","floorNames":["骨架廊","奉名的龛堂"]},{"id":"banner_cache","name":"折旗坡 · 埋旗的窖","at":"broken_banner_slope","size":"small","floors":2,"boss":"无名的护旗甲","floorNames":["坡骨的窖道","埋旗的窖堂"]}],"treasures":[{"id":"goblin","name":"哥布林的藏宝图","at":"forest_deep","guard":"雾林狼群","gold":15,"items":["生命药水","合掌玉佩"]},{"id":"bandit","name":"红巾的藏宝图","at":"frost_pass","guard":"","gold":20,"items":["大生命药水","戍卒的铜护腕"]},{"id":"miner","name":"矿工的藏宝单","at":"snow_hot_spring","guard":"霜僵","gold":15,"items":["生命药水","星髓银坠"]},{"id":"smuggler","name":"走私客的防水图","at":"shipwreck_cove","guard":"深潜者","gold":30,"items":["大生命药水","私掠者的虎爪链"]},{"id":"crab","name":"蟹妖的藏宝图","at":"whale_beach","guard":"礁背蟹妖","gold":15,"items":["大生命药水","老鲸的琥珀"]},{"id":"granary","name":"谷窖的藏图","at":"granary_row","guard":"麦壳游魂","gold":15,"items":["生命药水","谷神玉珏"]},{"id":"spoils","name":"军资窖图","at":"disarm_pit","guard":"锈甲哨卫","gold":18,"items":["大生命药水","百战铜符"]},{"id":"relic","name":"圣物龛图","at":"relic_vault","guard":"墓园蚀影","gold":15,"items":["祷银铃","暮色圣徽"]}],"sideQuests":[{"id":"herb","title":"月下香草","hint":"为采药人玛戈采集3株月光草。林道、隐秘小径、黄昏营地各长着一株。","accept":"hermit_hut"},{"id":"fare","title":"湖底的船钱","hint":"湖心洲的浅水里沉着七枚古铜币——同行七人各自省下的船钱。替老船夫把它们送回湖底，替亡者把账清了。","accept":"lake_islet"},{"id":"lamps","title":"复明的灯柱","hint":"石兽灯庭有三对灯柱被影蚀弄熄了。集齐三枚引火晶屑（被蚀的石兽、钟塔残基的钟腹、地宫的烛泪塔），让灯庭重新亮起来。","accept":"lamp_court"},{"id":"bees","title":"走失的蜂群","hint":"养蜂人纪老爹的蜂群连王带巢飞进了林子，多半在苔藓谷的老栎树洞里结了团。替他把蜂群带回去。","accept":"bee_clearing"},{"id":"bounty","title":"隘口的匪首","hint":"驿镇告示：红巾匪首盘踞白霜隘口，取其首级回来领赏18金币。","accept":"road_town"},{"id":"lost","title":"宵禁下的失踪","hint":"帮街角老妇寻找失踪的学徒艾德温。宵禁后的城西小巷，或许有线索。","accept":"whitestone_street"},{"id":"lamb","title":"走失的羊羔","hint":"牧羊坡的石头丢了头羊羔（额头一块灰）。天冷了，它准往暖和的地方钻——雪谷野汤泉的白气最旺。","accept":"goat_slope"},{"id":"porridge","title":"慈幼堂的口粮","hint":"下城慈幼堂的粥一日稀过一日。给白嬷嬷带两块猎户熏肉，让四十七个孩子喝上稠粥。","accept":"orphanage"},{"id":"creek","title":"溪水的账","hint":"石桥渡的溪水浑了半个月——上游是霜脊山的矿坑，坑道下游冻着一道水闸。砸开它，下游的水才能重新流清。","accept":"stone_ford"},{"id":"seventh","title":"第七张脸","hint":"白石城铸像广场上，先王的像合掌而立。回荒石料场，把这位先王的模样讲给莫大——他敢刻了。","accept":"king_square"},{"id":"oldfriends","title":"山里的旧友","hint":"霍七惦记着灰岭镇的老猎户哈克。替他跑一趟灰岭集市问声近况，再把口信带回山口。","accept":"shrine_pass"},{"id":"letters","title":"矿工的家书","hint":"空营矿村何十斤攒了一沓家书与工牌——好几户矿工家属，逃难在了南边的灰岭镇。","accept":"miner_camp"},{"id":"glowweeds","title":"灯塔的荧藻","hint":"为守塔人老祈采集3株荧藻（礁滩、沉船湾、潮汐洞窟），重亮潮歌灯塔。","accept":"lighthouse"},{"id":"shipwall","title":"船壁的名字","hint":"海母祠的祝婆婆想听沉船湾那面刻满「正」字的船壁的最后一行——她儿子的刀法，她认得。","accept":"sea_mother_shrine"},{"id":"grandrod","title":"阿公的旧竿","hint":"孤礁钓台的遮棚里立着卡雅阿公的老钓竿——「留给认得的娃」。带回灯塔，交给跟阿公钓了一辈子鱼的老祈。","accept":"reef_perch"},{"id":"seeds","title":"被偷走的谷种","hint":"穗安村的祭典谷种被偷进了老磨坊——替村长取回来。","accept":"harvest_village"},{"id":"reeds","title":"苇笛驱蝗","hint":"货郎老卜想要渠口的三根老芦苇，两枚金币的工钱，给你扎一支驱蝗的苇笛——蝗虫怕那个调。","accept":"fair_ground"},{"id":"seedmother","title":"失落的母本","hint":"守穗人旧哨的楼梯下藏着一格暗格——蓉婆婆念叨了三十年的谷种母本，多半就在里头。","accept":"old_watchpost"},{"id":"letter","title":"逃兵的家信","hint":"躲在地窖里的逃兵「半截舌」，想给金穗平原打谷场的老爹捎封家信——他不敢自己回去。","accept":"deserter_hollow"},{"id":"calmherb","title":"安神的药草","hint":"药草园的墨手想配安神的香囊：暮色山道神龛边、山门石阶缝、药草园畦垄，各长着一丛安神草。","accept":"herb_garden"},{"id":"candle","title":"为归人点烛","hint":"缄默回廊的小修士想给守钟人的空棺点一支长烛——他需要一支火把，却开不了口讨。","accept":"cloister_walk"},{"id":"medic","title":"军医的药单","hint":"随军医的残影想配出最后一副伤药：锈水壕沟、折戟丘脚、白骨哨塔基，各长着一丛止血草。","accept":"medic_tent"},{"id":"warname","title":"碑林的名字","hint":"亡者碑林的老兵亡魂想找回三块沙场军牌（折戟丘、白骨哨塔、影蚀辎重营），好让碑林重新记住他们的名字。","accept":"memorial_grove"},{"id":"belltongue","title":"哑了的暮钟","hint":"守钟人修士的钟舌被影蚀辅祭偷上了钟楼——替他取回来。","accept":"vespers_hall"},{"id":"duglamp","title":"井下的行灯","hint":"掘客甃叔的老伙计甃老三头一个下了井底之门，三天没回。无回廊第 2 层的掘客营地里，有他留下的行灯。","accept":"grayridge_well"},{"id":"vetag","title":"深巷的工牌","hint":"邢老镐受矿村何十斤之托：闭坑那年，老七进了星髓深巷再没上来。工牌还在深巷第 2 层的掘客棚里。","accept":"frost_mine"},{"id":"warroll","title":"坑底的名册","hint":"掘客犁嫂的班子在覆阵窟折了三个伙计。第 2 层军道旁香台的记名板夹层里，藏着班子的名册。","accept":"rust_field"},{"id":"namepage","title":"缴名巷的名字","hint":"掘客哑叔的兄弟当年被缴了名字。无光地牢第 2 层的壁龛里，那盏空灯的灯座藏着被抄下的名册页。","accept":"fortress_court"},{"id":"kilnfire","title":"重燃窑火","hint":"南下古道旁烧炭窑的窑火被连日阴雨浇熄了。邝伯的腰腿下不了沟底——替他拾一捆干柴，再用一支火把把窑膛引着。","accept":"charcoal_kiln"},{"id":"stories","title":"瞎话先生的晚饭","hint":"官道旱沟的窝棚里住着位瞎眼的说书人。他不要钱，只要一口热的——用吃的换一段没人肯信的老故事。","accept":"dry_gully"},{"id":"whistle","title":"当票上的铜哨","hint":"白石城南当铺的架子上押着一支黄铜什长哨，票上写着「戍卫营·雷万山」。把它赎出来——当东西的人，多半在北边。","accept":"pawnshop_row"},{"id":"horse","title":"受惊的驮马","hint":"城东车马行的青鬃驮马在宵禁夜惊了，挣脱缰绳往城西跑。城西巷子里若有马蹄印，顺着一捧炒麦粒把它稳住。","accept":"stable_row"},{"id":"shuttle","title":"骨梭落了水","hint":"结网坊秋姑的骨梭掉进了退潮线的石缝——那是她娘传下来的梭子。趁退潮去礁滩的石缝里摸一摸。","accept":"net_loft"},{"id":"pigeon","title":"迷路的信鸽","hint":"穗安村鸽楼飞来一只北边的信鸽，饿得站不稳。给它一把炒麦粒，看看腿环上的信筒里装着什么。","accept":"dove_tower"},{"id":"farmson","title":"谷口的名字","hint":"影渊谷口最后一户人家的儿子佟石被征进了要塞当苦力。老两口不知道他去了哪儿——要是能从地牢里带出一张写名字的纸，就替他们看一眼。","accept":"last_farm"}],"mainQuests":[{"id":"q_inn","title":"黑鸦旅店的怪客","hint":"灰岭镇黑鸦旅店里，那位灰袍老者似乎有话想对你说。"},{"id":"q_night","title":"风雨之夜","hint":"在旅店客房歇一晚吧。今夜风雨大作，握紧你的剑。"},{"id":"q_aria","title":"晨曦之痕","hint":"带着符文碎片南下，穿过迷雾森林，寻找符文学者艾莉娅·星语。"},{"id":"q_temple","title":"符文圣殿","hint":"通过三重试炼：勇气、智慧、心灵，重燃晨曦祭坛。"},{"id":"q_north","title":"星辰之印","hint":"北上白石城——星辰之印就供在星塔顶上。"},{"id":"q_city","title":"白石城的阴影","hint":"觐见莉安娜女王，查清大臣巴洛克的底细。"},{"id":"q_tower","title":"星塔之夜","hint":"今夜月晦，影蚀领主亲取星辰之印——赶到星塔顶！"},{"id":"q_tide","title":"海洋之印","hint":"南下潮歌湾——第三印沉眠在海底神殿，大退潮之夜海路自现。"},{"id":"q_harvest","title":"丰收之印","hint":"东行金穗平原——蝗灾与腐穗的背后，是影蚀对第四印的图谋。"},{"id":"q_war","title":"战争之印","hint":"北行战痕古战场——第五印沉眠在战旗之下，影蚀的爪子已经先一步伸进了亡者的地界。"},{"id":"q_bell","title":"暮钟之印","hint":"西行暮色修道院——第六印悬在钟楼顶层。风里有钟声，时间还够。"},{"id":"q_abyss","title":"深渊之印 · 影渊","hint":"最后一印不在途中，在底下。北上影渊，走进那座黑曜石的要塞。"},{"id":"q_done","title":"七印之路 · 暂歇","hint":"在艾尔多兰随意行走，收集未见的角落。"}],"seals":[{"name":"晨曦之印","icon":"☀️","at":"temple_altar","desc":"七印之一，燃烧着破晓的光辉。符文圣殿三重试炼之后，晨曦祭坛重燃。"},{"name":"星辰之印","icon":"⭐","at":"star_tower","desc":"七印之二，王室秘藏，供在白石城星塔顶上。月晦之夜，影蚀领主亲自来取。"},{"name":"海洋之印","icon":"🌊","at":"tide_altar","desc":"七印之三，潮汐的冠冕，沉眠在海底神殿。大退潮之夜，海路自现。"},{"name":"丰收之印","icon":"🌻","at":"harvest_altar","desc":"七印之四，大地的谷穗冠冕。蝗灾与腐穗的背后，是影蚀对它的图谋。"},{"name":"战争之印","icon":"🚩","at":"banner_hill","desc":"七印之五，先王军阵的旗魂，沉眠在战痕古战场的主旗杆心里。"},{"name":"暮钟之印","icon":"🔔","at":"bell_top","desc":"七印之六，为长夜计时的钟魂，悬在暮色修道院钟楼顶层。"},{"name":"深渊之印","icon":"🕳️","at":"throne_hall","desc":"最后一印不在途中，在底下。影渊要塞的王座大厅，莫格拉斯等了一千年。"}],"mainRoute":["grayridge_gate","south_road","forest_cross","dusk_camp","pilgrim_path","temple_foot","temple_hall","temple_altar","grayridge_gate","shrine_pass","spur_fork","road_town","north_road","whitestone_gate","star_tower","coast_road","tidesong_harbor","lighthouse","sea_temple_hall","tide_altar","coast_road","golden_road","harvest_village","old_mill","harvest_altar","war_road","rust_field","banner_hill","war_road","dusk_path","abbey_gate","bell_top","abyss_mouth","stone_bridge","fortress_court","throne_hall"]}/*__END_ATLAS_DATA__*/;
+
+/* ==================================================================
+   工具
+   ================================================================== */
+const $=s=>document.querySelector(s);
+const MW=1600, MH=1040;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,k)=>a+(b-a)*k;
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const f1=n=>Math.round(n*10)/10;
+function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function mkRng(seed){let s=(seed>>>0)||1;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
+/* 网格 → 画布（与游戏行记图同源布局，x 向东 y 向南） */
+const GX=x=>(x-DATA.meta.bounds.minX+0.5)*62+56;
+const GY=y=>(y-DATA.meta.bounds.minY+0.5)*58+56;
+const LOC={}; DATA.locations.forEach(l=>{l.px=GX(l.x);l.py=GY(l.y);LOC[l.id]=l;});
+const CH={}; DATA.chapters.forEach(c=>CH[c.id]=c);
+const LBY={}; DATA.locations.forEach(l=>{(LBY[l.ch]=LBY[l.ch]||[]).push(l);});
+DATA.chapters.forEach(c=>{
+  const ls=LBY[c.id]||[];
+  const pad=46;
+  c.crop={
+    x:Math.min(...ls.map(l=>l.px))-pad, y:Math.min(...ls.map(l=>l.py))-pad,
+    w:Math.max(...ls.map(l=>l.px))-Math.min(...ls.map(l=>l.px))+pad*2,
+    h:Math.max(...ls.map(l=>l.py))-Math.min(...ls.map(l=>l.py))+pad*2,
+  };
+  /* 区域名标注：取地点质心，再按章手工微调避让 */
+  c.lx=ls.reduce((s,l)=>s+l.px,0)/ls.length;
+  c.ly=ls.reduce((s,l)=>s+l.py,0)/ls.length;
+});
+/* 标注避让微调（画布坐标） */
+const LABEL_FIX={pro:[300,742],p1:[196,306],p2:[640,860],p3:[836,930],p4:[1330,690],p5:[1408,336],p6:[1052,182],fin:[1204,36]};
+DATA.chapters.forEach(c=>{const f=LABEL_FIX[c.id];if(f){c.lx=f[0];c.ly=f[1];}});
+
+/* ==================================================================
+   调色板（底图用字面色，导出与换肤都靠它）
+   ================================================================== */
+const PALETTES={
+  parchment:{
+    paper:'#e8d9b5',paper2:'#dcc99f',sea:'#b4bfae',seaLine:'#7d8a72',seaDeep:'#a3b09c',
+    land:'#e2d2ab',coast:'#6b5a42',ink:'#4a3b28',ink2:'#6b5a42',ink3:'#8a7a5e',
+    forest:'#9aa878',forest2:'#7d8c5e',tree:'#5f6e46',
+    hill:'#cdb98d',mount:'#b0a084',mountLine:'#6b5a42',snow:'#f4eeda',
+    temple:'#c8b48e',city:'#d8c8a4',cityLine:'#6b5a42',
+    plain:'#d9c68c',wheat:'#b89a52',waste:'#c4a482',wasteLine:'#8a6a4a',
+    abbey:'#b6a8c4',pine:'#6e7a5e',badland:'#9a82a2',abyss:'#6a5272',abyssLine:'#3a2545',
+    river:'#8fa8a0',riverLine:'#6e8a80',lake:'#a9b8a4',
+    road:'#8a6d3b',route:'#a0522d',accent:'#8d2318',gold:'#a07818',gold2:'#c9a227',
+    shadow:'#3a2545',moon:'#b8412f',frame:'#6b5a42',
+    mkTown:'#8d2318',mkHub:'#a07818',mkBoss:'#8d2318',mkDungeon:'#4a3b28',mkTreasure:'#a07818',mkSeal:'#c9a227',mkPlain:'#6b5a42',
+  },
+  night:{
+    paper:'#0d0e16',paper2:'#171827',sea:'#0a0f1a',seaLine:'#2a3a52',seaDeep:'#0c1424',
+    land:'#171827',coast:'#4a4c6a',ink:'#e8e0cf',ink2:'#a89f8d',ink3:'#66687e',
+    forest:'#1e2a1e',forest2:'#24321f',tree:'#3a4a2e',
+    hill:'#22243a',mount:'#2a2c44',mountLine:'#5a5c7a',snow:'#3a4060',
+    temple:'#2e2a44',city:'#262840',cityLine:'#7f92d8',
+    plain:'#2e3216',wheat:'#5a5c2e',waste:'#33201d',wasteLine:'#6a4a3a',
+    abbey:'#241a36',pine:'#2e3a2e',badland:'#2e2240',abyss:'#160d1e',abyssLine:'#5b2d8a',
+    river:'#2a4a5a',riverLine:'#3a6a7a',lake:'#1a2a3a',
+    road:'#5a5c7a',route:'#c9a227',accent:'#b8412f',gold:'#c9a227',gold2:'#f0c94a',
+    shadow:'#5b2d8a',moon:'#b8412f',frame:'#3a3b52',
+    mkTown:'#e06a3c',mkHub:'#f0c94a',mkBoss:'#b8412f',mkDungeon:'#a89f8d',mkTreasure:'#c9a227',mkSeal:'#f0c94a',mkPlain:'#a89f8d',
+  },
+};
+let PAL=PALETTES.parchment;
+
+/* ==================================================================
+   地理几何（画布坐标，手绘大陆）
+   ================================================================== */
+/* 大陆轮廓：北境绝地 → 东境平原 → 南海岸（潮歌湾凹入）→ 西境雾林 */
+const COAST='M 60,260 L 120,212 200,232 280,182 360,202 440,162 520,192 600,152 680,172 740,122 800,62 862,50 922,72 982,42 1062,30 1142,46 1222,30 1302,52 1382,42 1462,82 1522,142 1552,222 1560,322 1546,422 1560,522 1550,622 1530,702 1490,782 1462,852 1420,882 1382,902 1340,962 1300,982 1262,942 1222,912 1182,882 1142,862 1102,880 1062,912 1022,962 982,996 942,936 902,934 872,902 852,862 802,852 742,862 682,842 622,852 562,832 502,842 442,812 382,802 322,782 262,742 202,692 152,642 112,582 82,522 58,462 48,382 Z';
+/* 雾泽湖（主体 + 西北臂，湖心洲在臂中） */
+const LAKE='M 70,348 Q 96,338 112,364 Q 122,400 106,436 Q 100,450 112,452 Q 148,440 188,460 Q 226,486 216,530 Q 202,566 152,560 Q 104,550 92,510 Q 86,480 96,455 Q 84,446 78,442 Q 56,414 60,382 Q 62,360 70,348 Z';
+/* 地形区（软填充，无硬边界） */
+const ZONES=[
+  {id:'hills',  fill:'hill',   op:.4, d:'M 280,620 Q 340,578 420,600 Q 492,622 482,700 Q 472,782 400,802 Q 320,812 280,762 Q 248,700 280,620 Z'},
+  {id:'forest', fill:'forest', op:.42,d:'M 70,340 Q 150,278 280,300 Q 400,312 452,382 Q 482,452 440,522 Q 400,602 300,622 Q 200,642 120,582 Q 60,522 64,442 Q 60,380 70,340 Z'},
+  {id:'ridge',  fill:'temple', op:.4, d:'M 470,400 Q 540,328 640,340 Q 730,352 752,432 Q 762,522 720,592 Q 660,642 580,622 Q 500,602 480,522 Q 458,460 470,400 Z'},
+  {id:'frost',  fill:'mount',  op:.5, d:'M 430,590 Q 500,538 580,570 Q 660,592 720,640 Q 790,682 832,732 Q 800,782 720,772 Q 640,762 560,722 Q 480,682 440,642 Q 418,612 430,590 Z'},
+  {id:'city',   fill:'city',   op:.42,d:'M 752,282 Q 850,230 960,250 Q 1030,272 1036,360 Q 1028,458 950,498 Q 862,518 782,478 Q 742,420 746,340 Q 746,300 752,282 Z'},
+  {id:'plain',  fill:'plain',  op:.45,d:'M 1020,520 Q 1150,478 1300,520 Q 1440,542 1530,602 Q 1552,702 1500,792 Q 1420,852 1320,842 Q 1200,822 1100,782 Q 1030,722 1014,622 Q 1010,560 1020,520 Z'},
+  {id:'waste',  fill:'waste',  op:.45,d:'M 1000,300 Q 1150,238 1320,280 Q 1480,302 1540,402 Q 1562,502 1520,582 Q 1400,622 1250,602 Q 1100,582 1020,522 Q 978,442 990,362 Q 994,322 1000,300 Z'},
+  {id:'abbey',  fill:'abbey',  op:.32,d:'M 1040,250 Q 1140,196 1250,226 Q 1310,262 1300,360 Q 1280,452 1180,492 Q 1090,512 1040,472 Q 1005,400 1015,320 Q 1022,272 1040,250 Z'},
+  {id:'duskfoothills',fill:'pine',op:.3,d:'M 570,420 Q 680,378 800,404 Q 900,420 940,470 Q 920,530 820,540 Q 700,552 620,522 Q 560,490 570,420 Z'},
+  {id:'abyss',  fill:'abyss',  op:.5, d:'M 1060,120 L 1100,70 1160,52 1210,44 1270,50 1330,72 1362,110 1372,170 1352,230 1310,290 1250,330 1190,342 1130,330 1080,290 1050,230 1042,170 Z'},
+];
+/* 河流 */
+const RIVERS=[
+  {d:'M 470,595 Q 400,620 340,650 Q 300,666 273,668 Q 248,692 280,732 Q 312,772 342,796',w:3.4},   /* 浑溪：银矿 → 石桥渡 → 南海 */
+  {d:'M 150,558 Q 130,582 116,602',w:2.6},                                                          /* 雾泽湖出水 */
+  {d:'M 905,92 Q 880,202 893,322 Q 906,422 880,522 Q 860,642 870,762 Q 876,822 866,856',w:3.2},    /* 白石河（黑水护城河） */
+  {d:'M 1522,342 Q 1480,452 1460,562 Q 1440,682 1452,782 Q 1456,822 1462,854',w:3.6},              /* 金穗河 */
+  {d:'M 1460,562 Q 1300,522 1144,496',w:2.2},                                                       /* 引水渠 */
+];
+/* 海图装饰点位 */
+const DECOR={compass:[242,892],serpent:[610,948],ship:[768,906],whale:[1352,996],moon:[1345,42],cartouche:[64,44]};
+
+/* ==================================================================
+   底图构建（矢量 SVG，字面色，可整体换肤 / 导出）
+   ================================================================== */
+function buildBase(P){
+  const R=mkRng(20261214);
+  let s='';
+  /* --- defs：纸纹 / 晕染 --- */
+  s+=`<defs>
+    <filter id="paperNoise" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.06 0"/>
+    </filter>
+    <filter id="soft"><feGaussianBlur stdDeviation="7"/></filter>
+    <filter id="soft2"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <radialGradient id="vig" cx="50%" cy="46%" r="72%">
+      <stop offset="62%" stop-color="#000" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0.16"/>
+    </radialGradient>
+    <radialGradient id="moonG" cx="50%" cy="50%" r="50%">
+      <stop offset="30%" stop-color="${P.moon}" stop-opacity=".55"/>
+      <stop offset="100%" stop-color="${P.moon}" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="landClip"><path d="${COAST}"/></clipPath>
+    <clipPath id="seaClip"><path d="M 0,0 H ${MW} V ${MH} H 0 Z ${COAST}" clip-rule="evenodd"/></clipPath>
+  </defs>`;
+  /* --- 海 --- */
+  s+=`<rect x="0" y="0" width="${MW}" height="${MH}" fill="${P.sea}"/>`;
+  /* 海浪线（海区内，避开大陆） */
+  let waves='';
+  for(let i=0;i<150;i++){
+    const x=R()*MW,y=R()*MH;
+    waves+=`<path d="M ${f1(x)},${f1(y)} q 7,-4 14,0 q 7,4 14,0" fill="none" stroke="${P.seaLine}" stroke-width="1" opacity="${f1(.18+R()*.2)}"/>`;
+  }
+  s+=`<g clip-path="url(#seaClip)">${waves}</g>`;
+  /* --- 大陆 --- */
+  s+=`<path d="${COAST}" fill="${P.land}" stroke="${P.coast}" stroke-width="2.4"/>`;
+  /* 岸线晕染（内侧淡墨） */
+  s+=`<path d="${COAST}" fill="none" stroke="${P.coast}" stroke-width="9" opacity=".12" clip-path="url(#landClip)" filter="url(#soft2)"/>`;
+  /* --- 地形区 --- */
+  for(const z of ZONES){
+    s+=`<path d="${z.d}" fill="${P[z.fill]}" opacity="${z.op}" clip-path="url(#landClip)" filter="url(#soft2)"/>`;
+  }
+  /* --- 森林树冠（雾林 + 暮色松林） --- */
+  let trees='';
+  const inForest=(x,y)=>x>70&&x<450&&y>300&&y<620&&!(x>90&&x<225&&y>340&&y<565);
+  for(let i=0;i<210;i++){
+    const x=70+R()*390,y=300+R()*320;
+    if(!inForest(x,y))continue;
+    const r=4+R()*5;
+    trees+=`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="${P.tree}" opacity="${f1(.2+R()*.22)}"/>`;
+  }
+  for(let i=0;i<70;i++){
+    const x=580+R()*350,y=400+R()*130;
+    trees+=`<path d="M ${f1(x)},${f1(y)} l 4,-11 l 4,11 z" fill="${P.pine}" opacity="${f1(.25+R()*.25)}"/>`;
+  }
+  s+=`<g clip-path="url(#landClip)">${trees}</g>`;
+  /* --- 山脉笔触（霜脊 + 暮色山岭 + 圣殿岭） --- */
+  function ridge(x0,y0,x1,y1,n,h,snow){
+    let g='';
+    for(let i=0;i<n;i++){
+      const t=i/(n-1),x=lerp(x0,x1,t)+(R()-.5)*26,y=lerp(y0,y1,t)+(R()-.5)*20;
+      const hh=h*(.7+R()*.6),w=hh*.9;
+      g+=`<path d="M ${f1(x-w)},${f1(y)} L ${f1(x)},${f1(y-hh)} L ${f1(x+w)},${f1(y)}" fill="none" stroke="${P.mountLine}" stroke-width="1.5" opacity=".65" stroke-linejoin="round"/>`;
+      g+=`<path d="M ${f1(x-w*.3)},${f1(y-hh*.62)} L ${f1(x)},${f1(y-hh)} L ${f1(x+w*.3)},${f1(y-hh*.62)}" fill="${snow?P.snow:'none'}" stroke="${P.mountLine}" stroke-width=".8" opacity="${snow?.85:.4}"/>`;
+      g+=`<path d="M ${f1(x)},${f1(y-hh)} L ${f1(x+w*.22)},${f1(y)}" fill="none" stroke="${P.mountLine}" stroke-width=".7" opacity=".35"/>`;
+    }
+    return g;
+  }
+  s+=`<g clip-path="url(#landClip)">`;
+  s+=ridge(455,600,810,740,13,26,true);      /* 霜脊山脉（雪帽） */
+  s+=ridge(1030,300,1290,430,10,22,false);    /* 暮色山岭 */
+  s+=ridge(500,430,730,560,8,17,false);       /* 圣殿岭 */
+  s+=ridge(600,440,900,500,7,13,false);       /* 暮色西麓 */
+  s+=`</g>`;
+  /* --- 麦田纹理（金穗平原） --- */
+  let wheat='';
+  for(let i=0;i<170;i++){
+    const x=1030+R()*490,y=530+R()*300;
+    if(x>1500&&y>760)continue;
+    wheat+=`<path d="M ${f1(x)},${f1(y)} q 1.5,-6 0,-10 M ${f1(x-2)},${f1(y-7)} q 2,-2 2,-4 M ${f1(x+2)},${f1(y-7)} q -2,-2 -2,-4" fill="none" stroke="${P.wheat}" stroke-width="1" opacity="${f1(.25+R()*.3)}"/>`;
+  }
+  s+=`<g clip-path="url(#landClip)">${wheat}</g>`;
+  /* --- 荒原裂纹（战痕） --- */
+  let cracks='';
+  for(let i=0;i<60;i++){
+    const x=1010+R()*520,y=290+R()*300;
+    cracks+=`<path d="M ${f1(x)},${f1(y)} l ${f1(6+R()*14)},${f1((R()-.5)*10)} l ${f1(4+R()*8)},${f1((R()-.5)*12)}" fill="none" stroke="${P.wasteLine}" stroke-width=".9" opacity="${f1(.2+R()*.25)}"/>`;
+  }
+  s+=`<g clip-path="url(#landClip)">${cracks}</g>`;
+  /* --- 影渊裂谷 --- */
+  s+=`<g clip-path="url(#landClip)">
+    <path d="M 1120,90 Q 1180,140 1200,200 Q 1220,260 1180,320" fill="none" stroke="${P.abyssLine}" stroke-width="5" opacity=".55" filter="url(#soft2)"/>
+    <path d="M 1260,80 Q 1230,150 1250,220 Q 1270,280 1240,330" fill="none" stroke="${P.abyssLine}" stroke-width="3.4" opacity=".45" filter="url(#soft2)"/>
+  </g>`;
+  /* --- 湖泊 --- */
+  s+=`<path d="${LAKE}" fill="${P.lake}" stroke="${P.riverLine}" stroke-width="1.6" opacity=".95"/>`;
+  let ripple='';
+  for(let i=0;i<16;i++){
+    const x=95+R()*110,y=360+R()*190;
+    ripple+=`<path d="M ${f1(x)},${f1(y)} q 5,-2.5 10,0" fill="none" stroke="${P.riverLine}" stroke-width=".9" opacity=".5"/>`;
+  }
+  s+=ripple;
+  /* --- 河流 --- */
+  for(const r of RIVERS){
+    s+=`<path d="${r.d}" fill="none" stroke="${P.river}" stroke-width="${r.w+2.4}" opacity=".5" stroke-linecap="round"/>`;
+    s+=`<path d="${r.d}" fill="none" stroke="${P.riverLine}" stroke-width="${r.w*.55}" opacity=".7" stroke-linecap="round"/>`;
+  }
+  /* --- 白石城城墙 --- */
+  s+=`<g>
+    <ellipse cx="893" cy="382" rx="72" ry="52" fill="${P.city}" stroke="${P.cityLine}" stroke-width="2" opacity=".9"/>
+    <ellipse cx="893" cy="382" rx="72" ry="52" fill="none" stroke="${P.cityLine}" stroke-width="1" stroke-dasharray="3 4" opacity=".6" transform="translate(0,-4)"/>
+    ${[[-72,0],[72,0],[0,-52],[0,52],[-50,-38],[50,-38],[-50,38],[50,38]].map(p=>`<rect x="${893+p[0]-3.4}" y="${382+p[1]-3.4}" width="6.8" height="6.8" fill="${P.cityLine}" opacity=".85"/>`).join('')}
+    <rect x="880" y="360" width="26" height="20" fill="${P.cityLine}" opacity=".8"/>
+    <path d="M 880,360 L 893,348 L 906,360 Z" fill="${P.cityLine}" opacity=".8"/>
+  </g>`;
+  /* --- 地标手绘Glyph --- */
+  function tower(x,y,h,label){
+    return `<g>
+      <path d="M ${x-7},${y} L ${x-4},${y-h} L ${x+4},${y-h} L ${x+7},${y} Z" fill="${P.ink2}" opacity=".8"/>
+      <path d="M ${x-5},${y-h} L ${x},${y-h-9} L ${x+5},${y-h} Z" fill="${P.accent}" opacity=".85"/>
+      <circle cx="${x}" cy="${y-h-11}" r="2.4" fill="${P.gold2}"/>
+    </g>`;
+  }
+  s+=tower(831,190,44);            /* 星塔 */
+  s+=`<g><path d="M 1072,838 L 1079,806 L 1086,838 Z" fill="${P.ink2}" opacity=".85"/><rect x="1075.5" y="800" width="7" height="8" fill="${P.gold2}" opacity=".9"/><path d="M 1079,802 L 1052,790 M 1079,802 L 1106,790 M 1079,802 L 1079,776" stroke="${P.gold2}" stroke-width="1.2" opacity=".55"/></g>`; /* 灯塔 */
+  s+=`<g><rect x="1188" y="418" width="30" height="22" fill="${P.ink2}" opacity=".75"/><path d="M 1186,418 L 1203,404 L 1220,418 Z" fill="${P.ink2}" opacity=".75"/><rect x="1199" y="392" width="8" height="16" fill="${P.ink2}" opacity=".8"/><path d="M 1199,392 L 1203,385 L 1207,392 Z" fill="${P.accent}" opacity=".8"/></g>`; /* 修道院 */
+  s+=`<g><path d="M 1160,142 L 1203,120 L 1246,142 L 1246,158 L 1160,158 Z" fill="${P.abyssLine}" opacity=".9"/><path d="M 1176,142 L 1176,126 M 1203,142 L 1203,112 M 1230,142 L 1230,126" stroke="${P.abyssLine}" stroke-width="5" opacity=".9"/><circle cx="1203" cy="108" r="3" fill="${P.moon}"/></g>`; /* 影渊要塞 */
+  s+=`<g><path d="M 690,492 L 707,478 L 724,492 L 724,502 L 690,502 Z" fill="${P.ink2}" opacity=".7"/><path d="M 698,492 L 698,484 M 707,492 L 707,480 M 716,492 L 716,484" stroke="${P.paper}" stroke-width="1.6" opacity=".8"/></g>`; /* 圣殿 */
+  s+=`<g><circle cx="583" cy="372" r="9" fill="none" stroke="${P.gold}" stroke-width="1.8" opacity=".85"/><path d="M 583,358 L 583,352 M 583,386 L 583,392 M 569,372 L 563,372 M 597,372 L 603,372 M 573,362 L 569,358 M 593,382 L 597,386 M 593,362 L 597,358 M 573,382 L 569,386" stroke="${P.gold}" stroke-width="1.4" opacity=".7"/></g>`; /* 晨曦祭坛 */
+  s+=`<g><path d="M 1444,600 L 1451,588 L 1458,600 Z" fill="${P.gold}" opacity=".8"/><rect x="1446" y="600" width="10" height="8" fill="${P.ink2}" opacity=".7"/></g>`; /* 丰年祭坛 */
+  s+=`<g><path d="M 1451,424 L 1451,404 M 1451,404 L 1466,410 L 1451,416" fill="${P.accent}" stroke="${P.accent}" stroke-width="1.6" opacity=".85"/><path d="M 1440,432 L 1462,432" stroke="${P.ink2}" stroke-width="2" opacity=".7"/></g>`; /* 战旗高台 */
+  s+=`<g><path d="M 1136,252 L 1141,238 L 1146,252 Z" fill="${P.ink2}" opacity=".8"/><path d="M 1137,252 Q 1141,258 1145,252" fill="none" stroke="${P.gold}" stroke-width="1.6" opacity=".8"/></g>`; /* 钟楼 */
+  s+=`<g><path d="M 1076,900 Q 1079,888 1082,900 Q 1079,906 1076,900 Z" fill="${P.riverLine}" opacity=".8"/><path d="M 1064,902 Q 1079,894 1094,902" fill="none" stroke="${P.riverLine}" stroke-width="1.4" stroke-dasharray="2 3" opacity=".7"/></g>`; /* 海底神殿（水下） */
+  /* --- 血月 --- */
+  s+=`<circle cx="${DECOR.moon[0]}" cy="${DECOR.moon[1]}" r="46" fill="url(#moonG)"/><circle cx="${DECOR.moon[0]}" cy="${DECOR.moon[1]}" r="13" fill="${P.moon}" opacity=".85"/><circle cx="${DECOR.moon[0]-4}" cy="${DECOR.moon[1]-3}" r="2.6" fill="${P.paper}" opacity=".25"/>`;
+  /* --- 罗盘玫瑰 --- */
+  const [cx,cy]=DECOR.compass;
+  s+=`<g opacity=".85">
+    <circle cx="${cx}" cy="${cy}" r="52" fill="none" stroke="${P.ink2}" stroke-width="1.2"/>
+    <circle cx="${cx}" cy="${cy}" r="44" fill="none" stroke="${P.ink2}" stroke-width=".7" stroke-dasharray="2 4"/>
+    ${[0,45,90,135,180,225,270,315].map(a=>{
+      const rad=a*Math.PI/180,L=a%90===0?42:28;
+      const x1=cx+Math.sin(rad)*8,y1=cy-Math.cos(rad)*8,x2=cx+Math.sin(rad)*L,y2=cy-Math.cos(rad)*L;
+      const px=cx+Math.sin(rad+.28)*(L*.42),py=cy-Math.cos(rad+.28)*(L*.42);
+      const qx=cx+Math.sin(rad-.28)*(L*.42),qy=cy-Math.cos(rad-.28)*(L*.42);
+      return `<path d="M ${f1(x2)},${f1(y2)} L ${f1(px)},${f1(py)} L ${f1(cx)},${f1(cy)} L ${f1(qx)},${f1(qy)} Z" fill="${a===0?P.accent:P.ink2}" opacity="${a%90===0?.8:.45}"/>`;
+    }).join('')}
+    <circle cx="${cx}" cy="${cy}" r="5" fill="${P.gold}"/>
+    <text x="${cx}" y="${cy-58}" text-anchor="middle" font-size="13" fill="${P.ink2}" font-family="KaiTi,STKaiti,serif">北</text>
+  </g>`;
+  /* --- 海蛇 --- */
+  const [sx,sy]=DECOR.serpent;
+  s+=`<g fill="none" stroke="${P.ink2}" stroke-width="2.6" opacity=".6" stroke-linecap="round">
+    <path d="M ${sx-46},${sy} q 12,-16 24,0 q 12,16 24,0 q 12,-16 24,0 q 12,16 24,0"/>
+    <path d="M ${sx-52},${sy-2} q -8,-10 -2,-16 q 6,-4 10,2" stroke-width="2.2"/>
+    <circle cx="${sx-50}" cy="${sy-14}" r="1.6" fill="${P.ink2}"/>
+    <path d="M ${sx+48},${sy} q 8,4 12,12" stroke-width="2"/>
+  </g>`;
+  /* --- 帆船 --- */
+  const [bx,by]=DECOR.ship;
+  s+=`<g opacity=".75">
+    <path d="M ${bx-16},${by} q 16,10 32,0 l -4,6 q -12,5 -24,0 Z" fill="${P.ink2}"/>
+    <path d="M ${bx},${by} L ${bx},${by-26}" stroke="${P.ink2}" stroke-width="1.8"/>
+    <path d="M ${bx},${by-26} L ${bx+15},${by-8} L ${bx},${by-8} Z" fill="${P.accent}" opacity=".8"/>
+    <path d="M ${bx},${by-22} L ${bx-11},${by-8} L ${bx},${by-8} Z" fill="${P.ink2}" opacity=".7"/>
+  </g>`;
+  /* --- 鲸骨 --- */
+  const [wx,wy]=DECOR.whale;
+  s+=`<g fill="none" stroke="${P.ink2}" stroke-width="1.8" opacity=".55" stroke-linecap="round">
+    <path d="M ${wx-30},${wy} Q ${wx},${wy-14} ${wx+30},${wy}"/>
+    ${[-20,-10,0,10,20].map(o=>`<path d="M ${wx+o},${wy-4+Math.abs(o)*.16} q ${o<0?3:-3},10 ${o<0?6:-6},14"/>`).join('')}
+    <circle cx="${wx-34}" cy="${wy+2}" r="4"/>
+  </g>`;
+  /* --- 图廓题款 --- */
+  const [tx,ty]=DECOR.cartouche;
+  s+=`<g>
+    <rect x="${tx}" y="${ty}" width="368" height="128" rx="6" fill="${P.paper}" opacity=".88" stroke="${P.frame}" stroke-width="1.6"/>
+    <rect x="${tx+5}" y="${ty+5}" width="358" height="118" rx="4" fill="none" stroke="${P.frame}" stroke-width=".7" stroke-dasharray="3 3" opacity=".7"/>
+    <text x="${tx+184}" y="${ty+42}" text-anchor="middle" font-size="27" letter-spacing="7" fill="${P.accent}" font-family="KaiTi,STKaiti,STZhongsong,serif" font-weight="700">艾尔多兰王国舆图</text>
+    <text x="${tx+184}" y="${ty+66}" text-anchor="middle" font-size="12" letter-spacing="3" fill="${P.ink2}">符文王座 · 暗影觉醒 —— 七印之路</text>
+    <text x="${tx+184}" y="${ty+88}" text-anchor="middle" font-size="10.5" letter-spacing="1.5" fill="${P.ink3}">一千年前，七位先王以性命铸成七枚守护符文，封印暗影君主于影渊之下。</text>
+    <text x="${tx+184}" y="${ty+104}" text-anchor="middle" font-size="10.5" letter-spacing="1.5" fill="${P.ink3}">千年后符文之力衰微——井水泛黑、乌鸦成群，封印的裂缝正在扩大。</text>
+    <path d="M ${tx+14},${ty+112} L ${tx+354},${ty+112}" stroke="${P.frame}" stroke-width=".6" opacity=".5"/>
+    <text x="${tx+184}" y="${ty+121}" text-anchor="middle" font-size="8.5" letter-spacing="2" fill="${P.ink3}">据游戏世界数据推绘 · 布局与行记图同源</text>
+  </g>`;
+  /* --- 海图注记 --- */
+  s+=`<text x="980" y="1014" text-anchor="middle" font-size="12" letter-spacing="4" fill="${P.ink3}" font-style="italic" opacity=".8">潮 歌 湾 · 大退潮之夜海路自现</text>`;
+  s+=`<text x="1408" y="120" text-anchor="middle" font-size="11" letter-spacing="3" fill="${P.ink3}" font-style="italic" opacity=".75">北境绝地 · 血月常悬</text>`;
+  s+=`<text x="150" y="250" text-anchor="middle" font-size="11" letter-spacing="3" fill="${P.ink3}" font-style="italic" opacity=".75">雾林 · 闻低语勿应声</text>`;
+  /* --- 边框 +  vignette --- */
+  s+=`<rect x="10" y="10" width="${MW-20}" height="${MH-20}" fill="none" stroke="${P.frame}" stroke-width="2.4" opacity=".8"/>`;
+  s+=`<rect x="16" y="16" width="${MW-32}" height="${MH-32}" fill="none" stroke="${P.frame}" stroke-width=".8" opacity=".55"/>`;
+  let ticks='';
+  for(let x=56;x<MW-20;x+=62){ticks+=`<path d="M ${x},10 L ${x},18 M ${x},${MH-10} L ${x},${MH-18}" stroke="${P.frame}" stroke-width="1" opacity=".5"/>`;}
+  for(let y=56;y<MH-20;y+=58){ticks+=`<path d="M 10,${y} L 18,${y} M ${MW-10},${y} L ${MW-18},${y}" stroke="${P.frame}" stroke-width="1" opacity=".5"/>`;}
+  s+=ticks;
+  s+=`<rect x="0" y="0" width="${MW}" height="${MH}" fill="url(#vig)" pointer-events="none"/>`;
+  /* 纸纹覆盖 */
+  s+=`<rect x="0" y="0" width="${MW}" height="${MH}" filter="url(#paperNoise)" opacity=".6" pointer-events="none" fill="#000"/>`;
+  return s;
+}
+/* ==================================================================
+   视图引擎：缩放 / 平移 / 双指 / 小地图（阻尼逼近，参考 xianzhou-atlas）
+   ================================================================== */
+const stage=$('#stage'), world=$('#world');
+let view={s:1,tx:0,ty:0}, target={s:1,tx:0,ty:0};
+let fitScale=1, sMin=.3, sMax=8, raf=null, regionOpen=false, moved=0;
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function stageSize(){return {w:stage.clientWidth,h:stage.clientHeight};}
+function computeFit(){
+  const {w,h}=stageSize();
+  fitScale=Math.min(w/MW,h/MH)*.97;
+  sMin=fitScale*.8; sMax=Math.max(7,fitScale*9);
+}
+function clampTarget(){
+  const {w,h}=stageSize();
+  const mw=MW*target.s, mh=MH*target.s;
+  if(mw<=w) target.tx=(w-mw)/2; else target.tx=clamp(target.tx,w-mw-40,40);
+  if(mh<=h) target.ty=(h-mh)/2; else target.ty=clamp(target.ty,h-mh-40,40);
+}
+function applyView(){
+  world.style.transform=`translate3d(${view.tx.toFixed(2)}px,${view.ty.toFixed(2)}px,0) scale(${view.s.toFixed(4)})`;
+  const screenFont=clamp(19+(view.s-.6)*3,16,34);
+  world.style.setProperty('--inv',(screenFont/(30*view.s)).toFixed(4));
+  world.style.setProperty('--minv',clamp(1/view.s,.14,1.9).toFixed(4));
+  world.classList.toggle('zoomed',view.s>fitScale*1.7);
+  $('#zoomPct').textContent=Math.round(view.s/fitScale*100)+'%';
+  const zr=$('#zRange'), t=Math.log(view.s/sMin)/Math.log(sMax/sMin);
+  if(document.activeElement!==zr) zr.value=Math.round(clamp(t,0,1)*1000);
+  const li=Math.round(96/view.s/62*2);
+  $('#scaleTxt').textContent=(li>=100?(li/10).toFixed(0)+' 十里':li+' 里');
+  updateMinimap();
+}
+function updateMinimap(){
+  const {w,h}=stageSize(), mm=$('#minimap'), vp=$('#mmVp');
+  const mw=mm.clientWidth, mh=mm.clientHeight;
+  const x0=(-view.tx/view.s)/MW*mw, y0=(-view.ty/view.s)/MH*mh;
+  const ww=(w/view.s)/MW*mw, hh=(h/view.s)/MH*mh;
+  vp.style.left=clamp(x0,-2,mw)+'px'; vp.style.top=clamp(y0,-2,mh)+'px';
+  vp.style.width=clamp(ww,4,mw+4)+'px'; vp.style.height=clamp(hh,4,mh+4)+'px';
+}
+function tickView(){
+  const k=reduceMotion?1:.24;
+  view.s=lerp(view.s,target.s,k); view.tx=lerp(view.tx,target.tx,k); view.ty=lerp(view.ty,target.ty,k);
+  const done=Math.abs(view.s-target.s)<.0004&&Math.abs(view.tx-target.tx)<.25&&Math.abs(view.ty-target.ty)<.25;
+  if(done){view.s=target.s;view.tx=target.tx;view.ty=target.ty;}
+  applyView();
+  raf=done?null:requestAnimationFrame(tickView);
+}
+function animate(){if(!raf)raf=requestAnimationFrame(tickView);}
+function setZoom(ns,ax,ay){
+  const {w,h}=stageSize();
+  if(ax==null){ax=w/2;ay=h/2;}
+  ns=clamp(ns,sMin,sMax);
+  const k=ns/target.s;
+  target.tx=ax-(ax-target.tx)*k; target.ty=ay-(ay-target.ty)*k; target.s=ns;
+  clampTarget(); animate();
+}
+function resetView(instant){
+  computeFit();
+  const {w,h}=stageSize();
+  target.s=fitScale; target.tx=(w-MW*fitScale)/2; target.ty=(h-MH*fitScale)/2;
+  if(instant||reduceMotion){view.s=target.s;view.tx=target.tx;view.ty=target.ty;applyView();}
+  else animate();
+}
+function flyTo(x,y,scale){
+  const {w,h}=stageSize();
+  target.s=clamp(scale||Math.max(fitScale*2.6,1.7),sMin,sMax);
+  target.tx=w/2-x*target.s; target.ty=h/2-y*target.s;
+  clampTarget(); animate();
+}
+function hideHint(){$('#hint').classList.add('off');}
+
+stage.addEventListener('wheel',e=>{
+  if(regionOpen)return;
+  e.preventDefault(); Sound.kick();
+  const r=stage.getBoundingClientRect();
+  const f=Math.exp(-e.deltaY*(e.deltaMode===1?.03:.0016));
+  setZoom(target.s*f,e.clientX-r.left,e.clientY-r.top);
+  hideHint();
+},{passive:false});
+
+let ptrs=new Map(),pinchD=0,pinchS=0,lastP=null,dragging=false;
+stage.addEventListener('pointerdown',e=>{
+  if(regionOpen)return;
+  Sound.kick(); moved=0;
+  if(e.target.closest('.marker,.rlabel,#minimap'))return;
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===1){
+    dragging=true; lastP={x:e.clientX,y:e.clientY};
+    stage.classList.add('grabbing'); stage.setPointerCapture(e.pointerId);
+  }else if(ptrs.size===2){
+    const p=[...ptrs.values()];
+    pinchD=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y); pinchS=target.s; dragging=false;
+  }
+});
+stage.addEventListener('pointermove',e=>{
+  if(regionOpen||!ptrs.has(e.pointerId))return;
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size>=2){
+    const p=[...ptrs.values()], d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
+    if(pinchD>0){
+      const r=stage.getBoundingClientRect();
+      setZoom(pinchS*(d/pinchD),(p[0].x+p[1].x)/2-r.left,(p[0].y+p[1].y)/2-r.top);
+    }
+    return;
+  }
+  if(!dragging||!lastP)return;
+  const dx=e.clientX-lastP.x, dy=e.clientY-lastP.y;
+  moved+=Math.abs(dx)+Math.abs(dy);
+  lastP={x:e.clientX,y:e.clientY};
+  target.tx+=dx; target.ty+=dy; view.tx+=dx; view.ty+=dy;
+  clampTarget(); view.tx=target.tx; view.ty=target.ty; applyView();
+  if(moved>6)hideHint();
+});
+function endPtr(e){
+  ptrs.delete(e.pointerId);
+  if(ptrs.size<2)pinchD=0;
+  if(ptrs.size===0){dragging=false;lastP=null;stage.classList.remove('grabbing');}
+}
+stage.addEventListener('pointerup',endPtr);
+stage.addEventListener('pointercancel',endPtr);
+stage.addEventListener('lostpointercapture',endPtr);
+stage.addEventListener('dblclick',e=>{
+  if(regionOpen||e.target.closest('.marker,.rlabel'))return;
+  const r=stage.getBoundingClientRect();
+  setZoom(target.s*1.9,e.clientX-r.left,e.clientY-r.top);
+});
+stage.addEventListener('click',e=>{if(moved>6){e.stopPropagation();e.preventDefault();moved=0;}},true);
+
+/* 小地图导航 */
+(function(){
+  const mm=$('#minimap'); let mdown=false;
+  function jump(e){
+    const r=mm.getBoundingClientRect();
+    const mx=clamp((e.clientX-r.left)/r.width,0,1)*MW;
+    const my=clamp((e.clientY-r.top)/r.height,0,1)*MH;
+    const {w,h}=stageSize();
+    target.tx=w/2-mx*target.s; target.ty=h/2-my*target.s;
+    clampTarget(); animate();
+  }
+  mm.addEventListener('pointerdown',e=>{if(regionOpen)return;e.stopPropagation();mdown=true;mm.setPointerCapture(e.pointerId);jump(e);Sound.tick(.03);});
+  mm.addEventListener('pointermove',e=>{if(mdown&&!regionOpen)jump(e);});
+  mm.addEventListener('pointerup',()=>{mdown=false;});
+  mm.addEventListener('pointercancel',()=>{mdown=false;});
+})();
+
+/* 键盘 */
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  if(e.key==='Escape'){ if(cardOpen)closeCard(); else if(regionOpen)closeRegion(); return; }
+  if(cardOpen){ if(e.key==='ArrowLeft')cardNav(-1); if(e.key==='ArrowRight')cardNav(1); return; }
+  if(regionOpen)return;
+  const pan=70;
+  switch(e.key){
+    case 'ArrowUp': target.ty+=pan; clampTarget(); animate(); e.preventDefault(); break;
+    case 'ArrowDown': target.ty-=pan; clampTarget(); animate(); e.preventDefault(); break;
+    case 'ArrowLeft': target.tx+=pan; clampTarget(); animate(); e.preventDefault(); break;
+    case 'ArrowRight': target.tx-=pan; clampTarget(); animate(); e.preventDefault(); break;
+    case '+': case '=': setZoom(target.s*1.35); break;
+    case '-': case '_': setZoom(target.s/1.35); break;
+    case '0': resetView(); break;
+  }
+});
+
+/* ==================================================================
+   覆盖层：经纬网 / 路网 / 影蚀 / 地点印记 / 地名
+   ================================================================== */
+const LAYERS={roads:true,names:true,dungeon:true,treasure:true,shadow:true,grid:false};
+function markerClass(l){
+  const t=l.tags;
+  if(t.seal)return 't-seal';
+  if(t.boss)return 't-boss';
+  if(t.dungeon)return 't-dungeon';
+  if(t.treasure)return 't-treasure';
+  if(t.hub||t.shop||t.forge)return 't-town';
+  return '';
+}
+function markerColor(l){
+  const t=l.tags;
+  if(t.seal)return PAL.mkSeal;
+  if(t.boss)return PAL.mkBoss;
+  if(t.dungeon)return PAL.mkDungeon;
+  if(t.treasure)return PAL.mkTreasure;
+  if(t.hub)return PAL.mkHub;
+  if(t.shop||t.forge)return PAL.mkTown;
+  return CH[l.ch].color;
+}
+function buildOverlay(){
+  const svg=$('#mapSvg');
+  /* 底图 */
+  let base=`<g id="baseG">${buildBase(PAL)}</g>`;
+  /* 经纬网 */
+  let grid='<g id="gridG" opacity=".14">';
+  for(let x=56;x<MW;x+=124)grid+=`<line x1="${x}" y1="16" x2="${x}" y2="${MH-16}" stroke="${PAL.ink}" stroke-width=".7"/>`;
+  for(let y=56;y<MH;y+=116)grid+=`<line x1="16" y1="${y}" x2="${MW-16}" y2="${y}" stroke="${PAL.ink}" stroke-width=".7"/>`;
+  grid+='</g>';
+  /* 路网：全部罗盘通路（细）+ 七印之路（粗朱砂）+ 跨部捷径 */
+  let roads='<g id="roadsG">';
+  const seen=new Set();
+  for(const l of DATA.locations){
+    for(const ex of l.exits){
+      const b=LOC[ex.to]; if(!b)continue;
+      const k=[l.id,ex.to].sort().join('|');
+      if(seen.has(k))continue; seen.add(k);
+      const mx=(l.px+b.px)/2+(Math.abs(l.py-b.py)>40?(l.px<b.px?7:-7):0);
+      const my=(l.py+b.py)/2+(Math.abs(l.px-b.px)>40?(l.py<b.py?-7:7):0);
+      roads+=`<path d="M ${f1(l.px)},${f1(l.py)} Q ${f1(mx)},${f1(my)} ${f1(b.px)},${f1(b.py)}" fill="none" stroke="${PAL.road}" stroke-width="1" opacity=".3"/>`;
+    }
+  }
+  /* 跨部捷径：灰岭 ↔ 风口山神祠 */
+  const ga=LOC.grayridge_gate, sp=LOC.shrine_pass;
+  roads+=`<path d="M ${ga.px},${ga.py} Q ${(ga.px+sp.px)/2},${(ga.py+sp.py)/2-26} ${sp.px},${sp.py}" fill="none" stroke="${PAL.gold}" stroke-width="1.6" stroke-dasharray="5 4" opacity=".6"/>`;
+  /* 七印之路 */
+  let route='';
+  DATA.mainRoute.forEach((id,i)=>{
+    const l=LOC[id]; if(!l)return;
+    route+=(i?' L ':'M ')+f1(l.px)+','+f1(l.py);
+  });
+  roads+=`<path d="${route}" fill="none" stroke="${PAL.route}" stroke-width="2.6" stroke-dasharray="9 6" opacity=".75" stroke-linejoin="round" stroke-linecap="round"/>`;
+  roads+='</g>';
+  /* 影蚀蔓延：自影渊向南的暗须 */
+  let shadow='<g id="shadowG">';
+  const sr=mkRng(666);
+  for(let i=0;i<9;i++){
+    const x0=1120+sr()*180, y0=120+sr()*120;
+    const x1=x0+(sr()-.5)*260, y1=y0+180+sr()*300;
+    const cx1=x0+(sr()-.5)*120, cy1=y0+90+sr()*80;
+    shadow+=`<path d="M ${f1(x0)},${f1(y0)} Q ${f1(cx1)},${f1(cy1)} ${f1(x1)},${f1(y1)}" fill="none" stroke="${PAL.shadow}" stroke-width="${f1(3+sr()*7)}" opacity="${f1(.06+sr()*.08)}" filter="url(#soft)" stroke-linecap="round"/>`;
+  }
+  for(const id of ['star_tower','tide_altar','harvest_altar','banner_hill','bell_top','throne_hall']){
+    const l=LOC[id];
+    shadow+=`<circle cx="${f1(l.px)}" cy="${f1(l.py)}" r="26" fill="${PAL.shadow}" opacity=".1" filter="url(#soft)"/>`;
+  }
+  shadow+='</g>';
+  /* 次要地点小点 */
+  let dots='<g id="dotsG">';
+  for(const l of DATA.locations){
+    if(l.major)continue;
+    dots+=`<circle cx="${f1(l.px)}" cy="${f1(l.py)}" r="2.6" fill="${CH[l.ch].color}" opacity=".55"/>`;
+  }
+  dots+='</g>';
+  svg.innerHTML=base+grid+roads+shadow+dots;
+  applyLayers();
+  /* 印记（HTML，恒定屏幕尺寸） */
+  let mh='';
+  for(const l of DATA.locations){
+    if(!l.major)continue;
+    const cls=markerClass(l);
+    mh+=`<div class="marker ${cls}" data-id="${l.id}" style="left:${f1(l.px)}px;top:${f1(l.py)}px;--mk:${markerColor(l)}" tabindex="0" role="button" aria-label="${esc(l.name)}"><i></i></div>`;
+  }
+  $('#marks').innerHTML=mh;
+  /* 地名（HTML） */
+  let lh='';
+  for(const c of DATA.chapters){
+    lh+=`<div class="rlabel" data-r="${c.id}" style="left:${f1(c.lx)}px;top:${f1(c.ly)}px" tabindex="0" role="button"><span class="rn">${esc(c.mapLabel)}</span><span class="rs">${esc(c.label)}</span></div>`;
+  }
+  for(const l of DATA.locations){
+    if(!l.major)continue;
+    lh+=`<div class="llabel" data-id="${l.id}" style="left:${f1(l.px)}px;top:${f1(l.py+15)}px">${esc(l.name)}</div>`;
+  }
+  $('#labels').innerHTML=lh;
+  /* 事件 */
+  $('#marks').querySelectorAll('.marker').forEach(el=>{
+    const l=LOC[el.dataset.id];
+    el.addEventListener('click',e=>{e.stopPropagation();openCard(l.id);});
+    el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openCard(l.id);}});
+    el.addEventListener('pointerenter',e=>{showTip(e.clientX,e.clientY-8,l);markHover(l.id,true);Sound.tick(.02);});
+    el.addEventListener('pointermove',e=>moveTip(e.clientX,e.clientY-8));
+    el.addEventListener('pointerleave',()=>{hideTip();markHover(l.id,false);});
+    el.addEventListener('focus',()=>markHover(l.id,true));
+    el.addEventListener('blur',()=>markHover(l.id,false));
+  });
+  $('#labels').querySelectorAll('.rlabel').forEach(el=>{
+    el.addEventListener('click',e=>{e.stopPropagation();openRegion(el.dataset.r);});
+    el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openRegion(el.dataset.r);}});
+  });
+  /* 小地图内容 */
+  $('#mmSvg').innerHTML=`<path d="${COAST}" fill="${PAL.land}" stroke="${PAL.coast}" stroke-width="6"/>`+
+    DATA.chapters.map(c=>`<circle cx="${f1(c.lx)}" cy="${f1(c.ly)}" r="16" fill="${c.color}" opacity=".8"/>`).join('');
+}
+function markHover(id,on){
+  const m=$('#marks').querySelector(`.marker[data-id="${id}"]`);
+  const lb=$('#labels').querySelector(`.llabel[data-id="${id}"]`);
+  if(m)m.classList.toggle('hov',on);
+  if(lb)lb.classList.toggle('hov',on);
+}
+function applyLayers(){
+  const g=id=>$('#'+id);
+  if(g('roadsG'))g('roadsG').style.display=LAYERS.roads?'':'none';
+  if(g('gridG'))g('gridG').style.display=LAYERS.grid?'':'none';
+  if(g('shadowG'))g('shadowG').style.display=LAYERS.shadow?'':'none';
+  $('#labels').style.display=LAYERS.names?'':'none';
+  $('#marks').querySelectorAll('.marker').forEach(el=>{
+    const l=LOC[el.dataset.id];
+    let show=true;
+    if(l.tags.dungeon&&!LAYERS.dungeon)show=false;
+    if(l.tags.treasure&&!l.tags.dungeon&&!LAYERS.treasure)show=false;
+    el.style.display=show?'':'none';
+  });
+}
+
+/* ==================================================================
+   Tooltip
+   ================================================================== */
+const tip=$('#tip');
+function showTip(x,y,l){
+  const c=CH[l.ch];
+  const badges=[];
+  if(l.tags.boss)badges.push('☠ '+l.tags.boss);
+  if(l.tags.seal)badges.push('✦ '+l.tags.seal);
+  if(l.tags.dungeon)badges.push('⛏ '+l.tags.dungeon);
+  if(l.tags.treasure)badges.push('❖ 藏宝发掘处');
+  if(l.tags.rest)badges.push('🏕 休息'+(l.tags.rest==='免费'?'（免费）':' '+l.tags.rest));
+  tip.innerHTML=`<b>${esc(l.name)}</b><div class="tsub">${esc(c.label)} · ${esc(l.sub||'')}${badges.length?'<br>'+badges.map(esc).join('　'):''}</div>`;
+  tip.classList.add('on'); moveTip(x,y);
+}
+function moveTip(x,y){
+  const w=tip.offsetWidth,h=tip.offsetHeight;
+  tip.style.left=clamp(x-w/2,8,innerWidth-w-8)+'px';
+  tip.style.top=clamp(y-h-12,8,innerHeight-h-8)+'px';
+}
+function hideTip(){tip.classList.remove('on');}
+/* ==================================================================
+   地形纹理（区域详情层叠加，种子随机，增强而非覆盖）
+   ================================================================== */
+const inBox=(x,y,b)=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3];
+const BOX={forest:[70,300,450,620],lake:[60,340,225,565],frost:[430,540,840,790],city:[745,235,1050,505],
+  plain:[1020,500,1545,855],waste:[990,240,1560,620],abbey:[980,195,1320,515],abyss:[1030,40,1390,345],
+  sea:[400,855,1560,1030],hills:[250,580,490,810]};
+function scatter(rc,r,n,box){
+  const pts=[];
+  for(let i=0;i<n*4&&pts.length<n;i++){
+    const x=rc.x+r()*rc.w, y=rc.y+r()*rc.h;
+    if(box&&!inBox(x,y,box))continue;
+    pts.push([x,y]);
+  }
+  return pts;
+}
+const TEX={
+  rain(rc,r,U){
+    let s='';
+    for(const [x,y] of scatter(rc,r,80)){
+      s+=`<line x1="${f1(x)}" y1="${f1(y)}" x2="${f1(x-4*U)}" y2="${f1(y+13*U)}" stroke="${PAL.riverLine}" stroke-width="${f1(.9*U)}" opacity="${f1(.18+r()*.2)}" class="${r()<.3?'tx-fall':''}"/>`;
+    }
+    for(const [x,y] of scatter(rc,r,5,BOX.hills)){
+      s+=`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(5*U)}" fill="${PAL.gold2}" opacity=".18" filter="url(#soft2)" class="tx-flicker"/>`;
+    }
+    return s;
+  },
+  mist(rc,r,U){
+    let s='';
+    for(const [x,y] of scatter(rc,r,34)){
+      s+=`<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="${f1((22+r()*30)*U)}" ry="${f1((4+r()*5)*U)}" fill="${PAL.ink3}" opacity="${f1(.05+r()*.07)}" filter="url(#soft2)" class="tx-drift"/>`;
+    }
+    for(const [x,y] of scatter(rc,r,60,BOX.forest)){
+      if(inBox(x,y,BOX.lake))continue;
+      s+=`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1((3+r()*4)*U)}" fill="${PAL.tree}" opacity="${f1(.2+r()*.2)}"/>`;
+    }
+    for(const [x,y] of scatter(rc,r,14,BOX.lake)){
+      s+=`<path d="M ${f1(x)},${f1(y)} q ${f1(5*U)},${f1(-2.5*U)} ${f1(10*U)},0" fill="none" stroke="${PAL.riverLine}" stroke-width="${f1(.9*U)}" opacity=".45"/>`;
+    }
+    return s;
+  },
+  snow(rc,r,U){
+    let s='';
+    for(const [x,y] of scatter(rc,r,55)){
+      const a=f1(2.4*U);
+      s+=`<g opacity="${f1(.25+r()*.3)}" class="${r()<.35?'tx-fall':''}"><path d="M ${f1(x-a)},${f1(y)} L ${f1(x+a)},${f1(y)} M ${f1(x)},${f1(y-a)} L ${f1(x)},${f1(y+a)} M ${f1(x-a*.7)},${f1(y-a*.7)} L ${f1(x+a*.7)},${f1(y+a*.7)} M ${f1(x-a*.7)},${f1(y+a*.7)} L ${f1(x+a*.7)},${f1(y-a*.7)}" stroke="${PAL.ink2}" stroke-width="${f1(.7*U)}"/></g>`;
+    }
+    for(const [x,y] of scatter(rc,r,16,BOX.frost)){
+      const h=f1((8+r()*8)*U);
+      s+=`<path d="M ${f1(x-h)},${f1(y)} L ${f1(x)},${f1(y-h*1.3)} L ${f1(x+h)},${f1(y)}" fill="none" stroke="${PAL.mountLine}" stroke-width="${f1(1.1*U)}" opacity=".5" stroke-linejoin="round"/>`;
+      s+=`<path d="M ${f1(x-h*.3)},${f1(y-h*.85)} L ${f1(x)},${f1(y-h*1.3)} L ${f1(x+h*.3)},${f1(y-h*.85)}" fill="${PAL.snow}" opacity=".7"/>`;
+    }
+    for(const [x,y] of scatter(rc,r,8,BOX.city)){
+      s+=`<path d="M ${f1(x)},${f1(y-3*U)} L ${f1(x+1*U)},${f1(y-1*U)} L ${f1(x+3*U)},${f1(y)} L ${f1(x+1*U)},${f1(y+1*U)} L ${f1(x)},${f1(y+3*U)} L ${f1(x-1*U)},${f1(y+1*U)} L ${f1(x-3*U)},${f1(y)} L ${f1(x-1*U)},${f1(y-1*U)} Z" fill="${PAL.gold2}" opacity=".5" class="tx-flicker"/>`;
+    }
+    return s;
+  },
+  tide(rc,r,U){
+    let s='';
+    for(const [x,y] of scatter(rc,r,70,BOX.sea)){
+      s+=`<path d="M ${f1(x)},${f1(y)} q ${f1(6*U)},${f1(-3.5*U)} ${f1(12*U)},0 q ${f1(6*U)},${f1(3.5*U)} ${f1(12*U)},0" fill="none" stroke="${PAL.seaLine}" stroke-width="${f1(1*U)}" opacity="${f1(.25+r()*.25)}" class="${r()<.25?'tx-drift':''}"/>`;
+    }
+    for(const [x,y] of scatter(rc,r,16)){
+      if(y>850)continue;
+      s+=`<path d="M ${f1(x-4*U)},${f1(y)} q ${f1(4*U)},${f1(-3.5*U)} ${f1(8*U)},0" fill="none" stroke="${PAL.ink2}" stroke-width="${f1(.9*U)}" opacity=".4"/>`;
+    }
+    for(const [x,y] of scatter(rc,r,10,BOX.sea)){
+      s+=`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(1.3*U)}" fill="${PAL.paper}" opacity=".5"/>`;
+    }
+    return s;
+  },
+  wheat(rc,r,U){
+    let s='';
+    for(const [x,y] of scatter(rc,r,90,BOX.plain)){
+      const h=f1((7+r()*5)*U);
+      s+=`<g opacity="${f1(.3+r()*.3)}" class="${r()<.2?'tx-sway':''}"><path d="M ${f1(x)},${f1(y)} q ${f1(1.2*U)},${f1(-h*.6)} 0,${f1(-h)}" fill="none" stroke="${PAL.wheat}" stroke-width="${f1(.9*U)}"/><path d="M ${f1(x)},${f1(y-h)} q ${f1(2*U)},${f1(-1.5*U)} ${f1(2.6*U)},${f1(-3.5*U)} M ${f1(x)},${f1(y-h)} q ${f1(-2*U)},${f1(-1.5*U)} ${f1(-2.6*U)},${f1(-3.5*U)}" fill="none" stroke="${PAL.wheat}" stroke-width="${f1(.8*U)}"/></g>`;
+    }
+    for(const [x,y] of scatter(rc,r,18,BOX.plain)){
+      s+=`<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="${f1(1.6*U)}" ry="${f1(1*U)}" fill="${PAL.wasteLine}" opacity=".4"/>`;
+    }
+    return s;
+  },
+  ash(rc,r,U){
+    let s='';
+    for(const [x,y] of scatter(rc,r,14,BOX.waste)){
+      const h=f1((10+r()*7)*U);
+      s+=`<g opacity=".5"><line x1="${f1(x)}" y1="${f1(y)}" x2="${f1(x)}" y2="${f1(y-h)}" stroke="${PAL.ink2}" stroke-width="${f1(1.1*U)}"/><path d="M ${f1(x)},${f1(y-h)} l ${f1(7*U)},${f1(2.5*U)} l ${f1(-2*U)},${f1(2*U)} l ${f1(-5*U)},${f1(1.5*U)} Z" fill="${PAL.accent}" opacity=".6"/></g>`;
+    }
+    for(const [x,y] of scatter(rc,r,20,BOX.waste)){
+      s+=`<path d="M ${f1(x-3*U)},${f1(y+3*U)} L ${f1(x+3*U)},${f1(y-3*U)} M ${f1(x-3*U)},${f1(y-3*U)} L ${f1(x+3*U)},${f1(y+3*U)}" stroke="${PAL.wasteLine}" stroke-width="${f1(.9*U)}" opacity=".4"/>`;
+    }
+    for(const [x,y] of scatter(rc,r,40)){
+      s+=`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1((.8+r()*1.4)*U)}" fill="${PAL.ink3}" opacity="${f1(.15+r()*.2)}" class="${r()<.3?'tx-fall':''}"/>`;
+    }
+    for(const [x,y] of scatter(rc,r,8)){
+      s+=`<path d="M ${f1(x-4*U)},${f1(y)} q ${f1(4*U)},${f1(-3*U)} ${f1(8*U)},0" fill="none" stroke="${PAL.ink2}" stroke-width="${f1(.9*U)}" opacity=".45"/>`;
+    }
+    return s;
+  },
+  pine(rc,r,U){
+    let s='';
+    for(const [x,y] of scatter(rc,r,46,BOX.abbey)){
+      const h=f1((9+r()*7)*U);
+      s+=`<path d="M ${f1(x)},${f1(y-h)} L ${f1(x+h*.42)},${f1(y)} L ${f1(x-h*.42)},${f1(y)} Z" fill="${PAL.pine}" opacity="${f1(.3+r()*.25)}"/>`;
+    }
+    for(const [x,y] of scatter(rc,r,20,BOX.abbey)){
+      s+=`<path d="M ${f1(x-5*U)},${f1(y)} q ${f1(5*U)},${f1(-4*U)} ${f1(10*U)},0" fill="none" stroke="${PAL.gold}" stroke-width="${f1(.8*U)}" opacity=".3"/>`;
+    }
+    for(const [x,y] of scatter(rc,r,10)){
+      s+=`<g class="tx-flicker"><ellipse cx="${f1(x)}" cy="${f1(y)}" rx="${f1(1.4*U)}" ry="${f1(2.4*U)}" fill="${PAL.gold2}" opacity=".55"/><circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(4*U)}" fill="${PAL.gold2}" opacity=".1" filter="url(#soft2)"/></g>`;
+    }
+    return s;
+  },
+  shadow(rc,r,U){
+    let s='';
+    for(let i=0;i<12;i++){
+      const x=rc.x+r()*rc.w, y=rc.y+r()*rc.h*.5;
+      const x1=x+(r()-.5)*120*U, y1=y+(60+r()*140)*U;
+      s+=`<path d="M ${f1(x)},${f1(y)} Q ${f1(x+(r()-.5)*60*U)},${f1((y+y1)/2)} ${f1(x1)},${f1(y1)}" fill="none" stroke="${PAL.shadow}" stroke-width="${f1((2+r()*4)*U)}" opacity="${f1(.08+r()*.1)}" filter="url(#soft2)" stroke-linecap="round"/>`;
+    }
+    for(const [x,y] of scatter(rc,r,26)){
+      s+=`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1((.8+r()*1.6)*U)}" fill="${PAL.moon}" opacity="${f1(.2+r()*.3)}" class="tx-flicker"/>`;
+    }
+    return s;
+  },
+};
+
+/* ==================================================================
+   区域详情层（矢量裁切放大 + 纹理 + 全量点位）
+   ================================================================== */
+const rv=$('#regionview'), crop=$('#crop'), cropFrame=$('.crop-frame'),
+      cropSvg=$('#cropSvg'), cropTex=$('#cropTex'), cropMarks=$('#cropMarks'), cropRing=$('#cropRing');
+let curRegion=null, rvLayoutT=null;
+function openRegion(id){
+  const c=CH[id]; if(!c)return;
+  curRegion=c; regionOpen=true;
+  hideTip(); hideHint();
+  const ls=LBY[id]||[];
+  $('#rvName').textContent=c.mapLabel;
+  $('#rvTerr').textContent=c.terrain+' · '+c.label;
+  $('#rvBadge').textContent=`境内 ${ls.length} 处 · 艾尔多兰第 ${DATA.chapters.indexOf(c)+1} 区`;
+  $('#rvIntro').textContent=c.intro;
+  $('#cropTag').textContent=`${c.mapLabel} · ${c.terrain}`;
+  /* 统计 */
+  const npcN=ls.reduce((s,l)=>s+l.npcs.length,0);
+  const restN=ls.filter(l=>l.tags.rest).length;
+  const dgN=DATA.dungeons.filter(d=>LOC[d.at]&&LOC[d.at].ch===id).length;
+  const trN=DATA.treasures.filter(t=>LOC[t.at]&&LOC[t.at].ch===id).length;
+  const qN=DATA.sideQuests.filter(q=>LOC[q.accept]&&LOC[q.accept].ch===id).length;
+  const foes=new Set(); ls.forEach(l=>{if(l.roam)foes.add(l.roam);});
+  $('#rvFacts').innerHTML=[
+    ['地点',ls.length],['人物',npcN],['休息点',restN],['秘窟',dgN],['藏宝',trN],['支线',qN],['游荡敌人',foes.size],
+  ].map(f=>`<span class="fact">${f[0]} <b>${f[1]}</b></span>`).join('');
+  /* 列表（按小节分组） */
+  const subs=[]; const bySub={};
+  ls.forEach(l=>{const s=l.sub||'其他';if(!bySub[s]){bySub[s]=[];subs.push(s);}bySub[s].push(l);});
+  let lh='';
+  for(const s of subs){
+    lh+=`<div class="subhead">${esc(s)}</div>`;
+    for(const l of bySub[s]){
+      const bd=[];
+      if(l.tags.boss)bd.push('☠');
+      if(l.tags.seal)bd.push('✦');
+      if(l.tags.dungeon)bd.push('⛏');
+      if(l.tags.treasure)bd.push('❖');
+      if(l.tags.rest)bd.push('🏕');
+      if(l.tags.shop)bd.push('🛒');
+      if(l.npcs.length)bd.push('👤');
+      lh+=`<button class="lcard" data-id="${l.id}">
+        <div class="lc-top"><span class="lc-name">${esc(l.name)}</span><span class="lc-badges">${bd.join(' ')}</span></div>
+        <div class="lc-brief">${esc(l.brief||l.lore.split('\n')[0]||'')}</div>
+      </button>`;
+    }
+  }
+  $('#rvLocs').innerHTML=lh;
+  $('#rvLocs').querySelectorAll('.lcard').forEach(el=>{
+    const l=LOC[el.dataset.id];
+    el.addEventListener('click',()=>openCard(l.id));
+    el.addEventListener('pointerenter',()=>{Sound.tick(.02);rvHover(l.id,true);});
+    el.addEventListener('pointerleave',()=>rvHover(l.id,false));
+  });
+  rv.classList.add('on'); rv.setAttribute('aria-hidden','false');
+  stage.classList.add('locked');
+  document.querySelectorAll('.rlabel').forEach(el=>el.classList.toggle('act',el.dataset.r===id));
+  layoutCrop();
+  clearTimeout(rvLayoutT); rvLayoutT=setTimeout(layoutCrop,340);
+  Sound.rustle();
+  setTimeout(()=>$('#btnBack').focus(),80);
+}
+function rvHover(id,on){
+  const m=cropMarks.querySelector(`.dmark[data-id="${id}"]`);
+  const c=$('#rvLocs').querySelector(`.lcard[data-id="${id}"]`);
+  if(m)m.classList.toggle('hov',on);
+  if(c)c.classList.toggle('hov',on);
+}
+function closeRegion(){
+  if(!regionOpen)return;
+  regionOpen=false; curRegion=null;
+  rv.classList.remove('on'); rv.setAttribute('aria-hidden','true');
+  stage.classList.remove('locked');
+  document.querySelectorAll('.rlabel.act').forEach(el=>el.classList.remove('act'));
+  Sound.thud();
+}
+$('#btnBack').addEventListener('click',closeRegion);
+
+function layoutCrop(){
+  if(!curRegion)return;
+  const rc=curRegion.crop;
+  const wrap=crop.parentElement, cs=getComputedStyle(wrap);
+  const bw=wrap.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+  const bh=wrap.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  if(bw<10||bh<10)return;
+  const pad=10;
+  const scale=Math.min(5,(bw-pad*2)/rc.w,(bh-pad*2)/rc.h);
+  const dw=rc.w*scale, dh=rc.h*scale;
+  crop.style.width=(dw+pad*2)+'px'; crop.style.height=(dh+pad*2)+'px';
+  cropFrame.style.width=dw+'px'; cropFrame.style.height=dh+'px';
+  cropSvg.setAttribute('width',dw); cropSvg.setAttribute('height',dh);
+  cropSvg.setAttribute('viewBox',`${f1(rc.x)} ${f1(rc.y)} ${f1(rc.w)} ${f1(rc.h)}`);
+  const u=rc.w/dw;   /* 每屏幕像素对应的图元 */
+  const r=mkRng(hashStr(curRegion.id));
+  cropTex.innerHTML=(TEX[curRegion.tex]||TEX.mist)(rc,r,u);
+  /* 点位（地名贪心避让：重要者常驻，其余悬停显现） */
+  const ls=LBY[curRegion.id]||[];
+  const dia=6.5*u, hit=16*u, fs=12.5*u;
+  const imp=l=>(l.tags.boss||l.tags.seal)?0:((l.tags.dungeon||l.tags.treasure)?1:((l.tags.hub||l.tags.shop||l.tags.forge)?2:(l.major?3:4)));
+  const placed=[]; const showLabel={};
+  for(const l of [...ls].sort((a,b)=>imp(a)-imp(b))){
+    const right=l.px>rc.x+rc.w*.62;
+    const w=l.name.length*fs*1.02, h=fs*1.35;
+    const lx=right? l.px-dia-5*u-w : l.px+dia+5*u;
+    const ly=l.py-h/2;
+    const rect=[lx,ly,lx+w,ly+h];
+    if(!placed.some(p=>rect[0]<p[2]&&rect[2]>p[0]&&rect[1]<p[3]&&rect[3]>p[1])){placed.push(rect);showLabel[l.id]=true;}
+  }
+  let m='';
+  for(const l of ls){
+    const right=l.px>rc.x+rc.w*.62;
+    const tx=right?l.px-dia-5*u:l.px+dia+5*u;
+    const anch=right?'end':'start';
+    const cls=(l.tags.boss?'t-boss':(l.tags.seal?'t-seal':''))+(showLabel[l.id]?' always':'');
+    const fill=l.tags.boss?PAL.mkBoss:(l.tags.seal?PAL.mkSeal:(l.tags.dungeon?PAL.mkDungeon:CH[l.ch].color));
+    m+=`<g class="dmark ${cls}" data-id="${l.id}" tabindex="0" role="button" aria-label="${esc(l.name)}" style="--mk:${fill}">
+      <circle class="hit" cx="${f1(l.px)}" cy="${f1(l.py)}" r="${f1(hit)}"/>
+      <circle class="rng" cx="${f1(l.px)}" cy="${f1(l.py)}" r="${f1(dia*1.8)}" stroke-width="${f1(1*u)}"/>
+      <rect class="dia" x="${f1(l.px-dia*.62)}" y="${f1(l.py-dia*.62)}" width="${f1(dia*1.24)}" height="${f1(dia*1.24)}" rx="${f1(dia*.2)}" transform="rotate(45 ${f1(l.px)} ${f1(l.py)})" stroke-width="${f1(1.3*u)}" fill="${fill}"/>
+      <text class="lbl" x="${f1(tx)}" y="${f1(l.py+fs*.36)}" font-size="${f1(fs)}" text-anchor="${anch}" stroke-width="${f1(3.2*u)}">${esc(l.name)}</text>
+    </g>`;
+  }
+  cropMarks.innerHTML=m;
+  cropMarks.querySelectorAll('.dmark').forEach(el=>{
+    const l=LOC[el.dataset.id];
+    el.addEventListener('click',()=>openCard(l.id));
+    el.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();openCard(l.id);}});
+    el.addEventListener('pointerenter',ev=>{showTip(ev.clientX,ev.clientY-6,l);Sound.tick(.02);rvHover(l.id,true);});
+    el.addEventListener('pointermove',ev=>moveTip(ev.clientX,ev.clientY-6));
+    el.addEventListener('pointerleave',()=>{hideTip();rvHover(l.id,false);});
+    el.addEventListener('focus',()=>rvHover(l.id,true));
+    el.addEventListener('blur',()=>rvHover(l.id,false));
+  });
+  /* 装裱虚点双环 + 朱砂角标 */
+  cropRing.setAttribute('width',dw+pad*2); cropRing.setAttribute('height',dh+pad*2);
+  cropRing.setAttribute('viewBox',`0 0 ${Math.round(dw+pad*2)} ${Math.round(dh+pad*2)}`);
+  const ox=pad, oy=pad;
+  cropRing.innerHTML=`
+    <rect x="${f1(ox-4)}" y="${f1(oy-4)}" width="${f1(dw+8)}" height="${f1(dh+8)}" fill="none" stroke="${PAL.ink2}" stroke-width="1.2" stroke-dasharray="1.5 6" stroke-linecap="round" opacity=".7"/>
+    <rect x="${f1(ox-8)}" y="${f1(oy-8)}" width="${f1(dw+16)}" height="${f1(dh+16)}" fill="none" stroke="${PAL.accent}" stroke-width="1" stroke-dasharray="1 10" stroke-linecap="round" opacity=".5"/>
+    ${[[ox-4,oy-4,1,1],[ox+dw+4,oy-4,-1,1],[ox-4,oy+dh+4,1,-1],[ox+dw+4,oy+dh+4,-1,-1]].map(c=>
+      `<path d="M${f1(c[0]+c[2]*14)} ${f1(c[1])} L${f1(c[0])} ${f1(c[1])} L${f1(c[0])} ${f1(c[1]+c[3]*14)}" fill="none" stroke="${PAL.accent}" stroke-width="1.6" opacity=".7"/>`).join('')}`;
+  $('#cropScale').textContent=`裁切域 ${Math.round(rc.w)}×${Math.round(rc.h)} 图元 · 放大 ${scale.toFixed(2)}×`;
+}
+/* 轻微视差 */
+crop.addEventListener('pointermove',e=>{
+  if(!curRegion)return;
+  const b=crop.getBoundingClientRect();
+  const px=(e.clientX-b.left)/b.width-.5, py=(e.clientY-b.top)/b.height-.5;
+  cropTex.style.transform=`translate(${(-px*7).toFixed(2)}px,${(-py*7).toFixed(2)}px)`;
+});
+crop.addEventListener('pointerleave',()=>{cropTex.style.transform='';});
+
+/* ==================================================================
+   地点卡片
+   ================================================================== */
+let cardOpen=false, curLoc=null;
+const DIR_ARROW={n:'↑',s:'↓',w:'←',e:'→',ne:'↗',nw:'↖',se:'↘',sw:'↙',up:'⤒',down:'⤓',enter:'⏎'};
+const DIR_NAME={n:'北',s:'南',w:'西',e:'东',ne:'东北',nw:'西北',se:'东南',sw:'西南',up:'上',down:'下',enter:'进'};
+function openCard(id){
+  const l=LOC[id]; if(!l)return;
+  curLoc=l; cardOpen=true;
+  const c=CH[l.ch];
+  $('#cCh').textContent=`${c.label} · ${l.sub||''}`;
+  $('#cName').textContent=l.name;
+  /* 标签 */
+  const tags=[];
+  if(l.tags.seal)tags.push(['✦ '+l.tags.seal,'gold']);
+  if(l.tags.boss)tags.push(['☠ '+l.tags.boss,'hot']);
+  if(l.tags.dungeon)tags.push(['⛏ 秘窟 · '+l.tags.dungeon,'hot']);
+  if(l.tags.treasure)tags.push(['❖ 藏宝发掘处','gold']);
+  if(l.tags.hub)tags.push(['✦ 区域枢纽','']);
+  if(l.tags.shop)tags.push(['🛒 渡鸦商店','']);
+  if(l.tags.forge)tags.push(['⚒ 锻造台','gold']);
+  if(l.tags.rest)tags.push(['🏕 休息 · '+(l.tags.rest==='免费'?'免费':l.tags.rest),'']);
+  if(l.tags.save)tags.push(['💾 存档点','']);
+  if(l.tags.wild)tags.push(['⚠ 荒野路途','']);
+  if(l.roam)tags.push(['👁 游荡 · '+l.roam,'hot']);
+  $('#cTags').innerHTML=tags.map(t=>`<span class="ctag ${t[1]}">${esc(t[0])}</span>`).join('');
+  /* 正文 */
+  let h=`<div class="lore">${esc(l.lore||l.brief)}</div>`;
+  if(l.brief)h+=`<div class="brief">${esc(l.brief)}</div>`;
+  if(l.npcs.length){
+    h+=`<div class="csec"><h4>此处人物</h4>`+l.npcs.map(n=>`<div class="npcrow"><b>${esc(n.name)}</b><span>${esc(n.role)}</span></div>`).join('')+`</div>`;
+  }
+  /* 相关支线 */
+  const qs=DATA.sideQuests.filter(q=>q.accept===id);
+  if(qs.length){
+    h+=`<div class="csec"><h4>支线接取</h4>`+qs.map(q=>`<div class="qrow"><b>${esc(q.title)}</b> — ${esc(q.hint)}</div>`).join('')+`</div>`;
+  }
+  /* 秘窟 */
+  const dg=DATA.dungeons.find(d=>d.at===id);
+  if(dg){
+    h+=`<div class="csec"><h4>秘窟 · ${esc(dg.name)}</h4>
+      <div class="qrow">${dg.size==='large'?'大副本（掘客行会正窟）':'小副本（野窟）'} · ${dg.floors} 层深探 · 镇守者 <b>${esc(dg.boss)}</b></div>
+      <div class="qrow">层名：${dg.floorNames.map(esc).join(' → ')}</div></div>`;
+  }
+  /* 藏宝 */
+  const tr=DATA.treasures.find(t=>t.at===id);
+  if(tr){
+    h+=`<div class="csec"><h4>藏宝图 · ${esc(tr.name)}</h4>
+      <div class="qrow">掘获：${tr.gold} 金币${tr.items.length?' + '+tr.items.map(esc).join('、'):''}${tr.guard?' · 守穴者 <b>'+esc(tr.guard)+'</b>':''}</div></div>`;
+  }
+  /* 七印 */
+  const seal=DATA.seals.find(s=>s.at===id);
+  if(seal){
+    h+=`<div class="csec"><h4>七印 · ${esc(seal.name)}</h4><div class="qrow">${esc(seal.desc)}</div></div>`;
+  }
+  /* 去路 */
+  if(l.exits.length){
+    h+=`<div class="csec"><h4>去路</h4><div class="exitgrid">`+
+      l.exits.map(ex=>{
+        const b=LOC[ex.to];
+        return `<button class="exitbtn" data-to="${ex.to}"><span class="d">${DIR_ARROW[ex.d]||'·'}${DIR_NAME[ex.d]||ex.d}</span>${esc(ex.label||(b?b.name:ex.to))}${ex.lock?' 🔒':''}</button>`;
+      }).join('')+`</div></div>`;
+  }
+  $('#cardBody').innerHTML=h;
+  $('#cardBody').scrollTop=0;
+  $('#cardBody').querySelectorAll('.exitbtn').forEach(el=>{
+    el.addEventListener('click',()=>openCard(el.dataset.to));
+  });
+  /* 计数 */
+  const ls=LBY[l.ch], idx=ls.indexOf(l);
+  $('#cCnt').textContent=`${c.short} · 第 ${idx+1} / ${ls.length} 处`;
+  $('#card').classList.add('on'); $('#cardMask').classList.add('on');
+  Sound.rustle();
+}
+function closeCard(){
+  cardOpen=false; curLoc=null;
+  $('#card').classList.remove('on'); $('#cardMask').classList.remove('on');
+  Sound.thud();
+}
+function cardNav(dir){
+  if(!curLoc)return;
+  const ls=LBY[curLoc.ch], idx=ls.indexOf(curLoc);
+  openCard(ls[(idx+dir+ls.length)%ls.length].id);
+}
+$('#cClose').addEventListener('click',closeCard);
+$('#cardMask').addEventListener('click',closeCard);
+$('#cPrev').addEventListener('click',()=>cardNav(-1));
+$('#cNext').addEventListener('click',()=>cardNav(1));
+/* ==================================================================
+   左栏索引 + 搜索
+   ================================================================== */
+function gotoLoc(id){
+  const l=LOC[id]; if(!l)return;
+  openCard(id);
+  if(!regionOpen)flyTo(l.px,l.py,Math.max(fitScale*2.6,1.7));
+  Sound.tick(.03);
+}
+function buildRail(filter){
+  const box=$('#railScroll');
+  const q=(filter||'').trim().toLowerCase();
+  let h='';
+  if(!q){
+    h+=`<div class="grp">八区 · 点地名开卷</div>`;
+    for(const c of DATA.chapters){
+      h+=`<button class="ritem" data-r="${c.id}"><span class="dot" style="background:${c.color}"></span>${esc(c.mapLabel)}<span class="sub">${esc(c.short)}</span><span class="cnt">${(LBY[c.id]||[]).length} 处</span></button>`;
+    }
+    h+=`<div class="grp">七印 · 封印所在</div>`;
+    for(const s of DATA.seals){
+      h+=`<button class="ritem" data-loc="${s.at}"><span class="dot" style="background:${PAL.mkSeal};border-radius:50%;transform:none"></span>${s.icon} ${esc(s.name)}<span class="cnt">${esc(LOC[s.at]?LOC[s.at].name:'')}</span></button>`;
+    }
+    h+=`<div class="grp">秘窟十二 · 掘客行会</div>`;
+    for(const d of DATA.dungeons){
+      h+=`<button class="ritem" data-loc="${d.at}"><span class="dot" style="background:${PAL.mkDungeon};border-radius:2px;transform:none"></span>${esc(d.name)}<span class="cnt">${d.floors} 层</span></button>`;
+    }
+    h+=`<div class="grp">藏宝八图 · 按图索骥</div>`;
+    for(const t of DATA.treasures){
+      h+=`<button class="ritem" data-loc="${t.at}"><span class="dot" style="background:none;border:none;color:${PAL.mkTreasure};transform:none;font-size:11px">✕</span>${esc(t.name)}<span class="cnt">${esc(LOC[t.at]?LOC[t.at].name:'')}</span></button>`;
+    }
+    h+=`<div class="grp">支线 ${DATA.sideQuests.length} 条</div>`;
+    for(const sq of DATA.sideQuests){
+      h+=`<button class="ritem" data-loc="${sq.accept}" title="${esc(sq.hint)}"><span class="dot" style="background:none;border-color:${PAL.accent};transform:rotate(45deg)"></span>${esc(sq.title)}<span class="cnt">${esc(LOC[sq.accept]?LOC[sq.accept].name:'')}</span></button>`;
+    }
+  }else{
+    const hitLoc=DATA.locations.filter(l=>
+      l.name.toLowerCase().includes(q)||(l.brief||'').toLowerCase().includes(q)||
+      l.npcs.some(n=>n.name.toLowerCase().includes(q))||(l.sub||'').toLowerCase().includes(q));
+    const hitQ=DATA.sideQuests.filter(x=>x.title.toLowerCase().includes(q)||x.hint.toLowerCase().includes(q));
+    const hitD=DATA.dungeons.filter(x=>x.name.toLowerCase().includes(q)||x.boss.toLowerCase().includes(q));
+    const hitT=DATA.treasures.filter(x=>x.name.toLowerCase().includes(q));
+    const hitN=[];
+    for(const l of DATA.locations)for(const n of l.npcs)if(n.name.toLowerCase().includes(q))hitN.push({l,n});
+    if(hitLoc.length){
+      h+=`<div class="grp">地点 · ${hitLoc.length}</div>`;
+      for(const l of hitLoc.slice(0,60)){
+        h+=`<button class="ritem" data-loc="${l.id}"><span class="dot" style="background:${CH[l.ch].color}"></span>${esc(l.name)}<span class="cnt">${esc(CH[l.ch].short)}</span></button>`;
+      }
+    }
+    if(hitN.length){
+      h+=`<div class="grp">人物 · ${hitN.length}</div>`;
+      for(const {l,n} of hitN.slice(0,40)){
+        h+=`<button class="ritem" data-loc="${l.id}"><span class="dot" style="background:${PAL.mkHub};border-radius:50%;transform:none"></span>${esc(n.name)}<span class="cnt">${esc(l.name)}</span></button>`;
+      }
+    }
+    if(hitQ.length){
+      h+=`<div class="grp">支线 · ${hitQ.length}</div>`;
+      for(const x of hitQ)h+=`<button class="ritem" data-loc="${x.accept}" title="${esc(x.hint)}"><span class="dot" style="border-color:${PAL.accent}"></span>${esc(x.title)}<span class="cnt">${esc(LOC[x.accept]?LOC[x.accept].name:'')}</span></button>`;
+    }
+    if(hitD.length){
+      h+=`<div class="grp">秘窟 · ${hitD.length}</div>`;
+      for(const x of hitD)h+=`<button class="ritem" data-loc="${x.at}"><span class="dot" style="background:${PAL.mkDungeon};border-radius:2px;transform:none"></span>${esc(x.name)}<span class="cnt">${esc(x.boss)}</span></button>`;
+    }
+    if(hitT.length){
+      h+=`<div class="grp">藏宝 · ${hitT.length}</div>`;
+      for(const x of hitT)h+=`<button class="ritem" data-loc="${x.at}"><span class="dot" style="border-color:${PAL.mkTreasure}"></span>${esc(x.name)}<span class="cnt">${esc(LOC[x.at]?LOC[x.at].name:'')}</span></button>`;
+    }
+    if(!h)h=`<div class="empty">雾里没有这个地方……<br>换个词试试？</div>`;
+  }
+  box.innerHTML=h;
+  box.querySelectorAll('.ritem').forEach(el=>{
+    el.addEventListener('click',()=>{
+      if(el.dataset.r){openRegion(el.dataset.r);if(innerWidth<=900)$('#rail').classList.remove('open');}
+      else if(el.dataset.loc){gotoLoc(el.dataset.loc);if(innerWidth<=900)$('#rail').classList.remove('open');}
+    });
+  });
+}
+$('#search').addEventListener('input',e=>buildRail(e.target.value));
+$('#railToggle').addEventListener('click',()=>$('#rail').classList.toggle('open'));
+
+/* ==================================================================
+   七印条
+   ================================================================== */
+$('#sealstrip').innerHTML=DATA.seals.map(s=>
+  `<button class="sealbtn" data-at="${s.at}" title="${esc(s.desc)}"><i>${s.icon}</i>${esc(s.name)}</button>`).join('');
+$('#sealstrip').querySelectorAll('.sealbtn').forEach(el=>{
+  el.addEventListener('click',()=>gotoLoc(el.dataset.at));
+});
+
+/* ==================================================================
+   控制台
+   ================================================================== */
+$('#zIn').addEventListener('click',()=>setZoom(target.s*1.35));
+$('#zOut').addEventListener('click',()=>setZoom(target.s/1.35));
+$('#zReset').addEventListener('click',()=>resetView());
+$('#zRange').addEventListener('input',e=>{
+  const t=e.target.value/1000;
+  setZoom(sMin*Math.pow(sMax/sMin,t));
+});
+function setTheme(name){
+  document.documentElement.dataset.theme=name;
+  PAL=PALETTES[name]||PALETTES.parchment;
+  buildOverlay();
+  if(regionOpen)layoutCrop();
+  buildRail($('#search').value);
+}
+$('#themeSel').addEventListener('change',e=>setTheme(e.target.value));
+const LAYER_MAP={lyRoads:'roads',lyNames:'names',lyDungeon:'dungeon',lyTreasure:'treasure',lyShadow:'shadow',lyGrid:'grid'};
+for(const [id,key] of Object.entries(LAYER_MAP)){
+  $('#'+id).addEventListener('change',e=>{LAYERS[key]=e.target.checked;applyLayers();Sound.tick(.02);});
+}
+$('#btnRandom').addEventListener('click',()=>{
+  const pool=DATA.locations.filter(l=>l.major);
+  const l=pool[Math.floor(Math.random()*pool.length)];
+  gotoLoc(l.id);
+  Sound.bell();
+});
+
+/* ==================================================================
+   拓印导出（3200×2080 PNG）
+   ================================================================== */
+$('#btnExport').addEventListener('click',()=>{
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" width="${MW*2}" height="${MH*2}" viewBox="0 0 ${MW} ${MH}">`;
+  s+=buildBase(PAL);
+  /* 路网 */
+  if(LAYERS.roads){
+    const seen=new Set();
+    for(const l of DATA.locations)for(const ex of l.exits){
+      const b=LOC[ex.to]; if(!b)continue;
+      const k=[l.id,ex.to].sort().join('|');
+      if(seen.has(k))continue; seen.add(k);
+      s+=`<line x1="${f1(l.px)}" y1="${f1(l.py)}" x2="${f1(b.px)}" y2="${f1(b.py)}" stroke="${PAL.road}" stroke-width="1" opacity=".3"/>`;
+    }
+    let route='';
+    DATA.mainRoute.forEach((id,i)=>{const l=LOC[id];if(l)route+=(i?' L ':'M ')+f1(l.px)+','+f1(l.py);});
+    s+=`<path d="${route}" fill="none" stroke="${PAL.route}" stroke-width="2.6" stroke-dasharray="9 6" opacity=".75"/>`;
+  }
+  /* 区域名 */
+  for(const c of DATA.chapters){
+    s+=`<text x="${f1(c.lx)}" y="${f1(c.ly)}" text-anchor="middle" font-size="30" letter-spacing="8" fill="${PAL.accent}" font-family="KaiTi,STKaiti,STZhongsong,serif" font-weight="700" paint-order="stroke" stroke="${PAL.paper}" stroke-width="5" stroke-linejoin="round">${esc(c.mapLabel)}</text>`;
+    s+=`<text x="${f1(c.lx)}" y="${f1(c.ly+18)}" text-anchor="middle" font-size="11" letter-spacing="3" fill="${PAL.ink2}" paint-order="stroke" stroke="${PAL.paper}" stroke-width="3">${esc(c.label)}</text>`;
+  }
+  /* 印记 + 小名 */
+  for(const l of DATA.locations){
+    if(!l.major)continue;
+    const col=markerColor(l), d=6;
+    s+=`<rect x="${f1(l.px-d*.62)}" y="${f1(l.py-d*.62)}" width="${f1(d*1.24)}" height="${f1(d*1.24)}" transform="rotate(45 ${f1(l.px)} ${f1(l.py)})" fill="${col}" stroke="${PAL.ink}" stroke-width="1.4"/>`;
+    s+=`<text x="${f1(l.px)}" y="${f1(l.py+17)}" text-anchor="middle" font-size="10.5" fill="${PAL.ink}" paint-order="stroke" stroke="${PAL.paper}" stroke-width="3" stroke-linejoin="round">${esc(l.name)}</text>`;
+  }
+  s+=`<text x="${MW-24}" y="${MH-24}" text-anchor="end" font-size="11" letter-spacing="2" fill="${PAL.ink3}">符文王座 · 暗影觉醒 — 艾尔多兰王国舆图 · 据游戏世界数据推绘</text>`;
+  s+='</svg>';
+  const blob=new Blob([s],{type:'image/svg+xml;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const img=new Image();
+  img.onload=()=>{
+    const cv=document.createElement('canvas');
+    cv.width=MW*2; cv.height=MH*2;
+    cv.getContext('2d').drawImage(img,0,0);
+    URL.revokeObjectURL(url);
+    const a=document.createElement('a');
+    a.download='艾尔多兰王国舆图.png';
+    a.href=cv.toDataURL('image/png');
+    a.click();
+    Sound.bell();
+  };
+  img.onerror=()=>{URL.revokeObjectURL(url);alert('导出失败：浏览器不支持 SVG 位图化');};
+  img.src=url;
+});
+
+/* ==================================================================
+   音律（WebAudio 全合成：风声 + 低鸣 + 暮钟）
+   ================================================================== */
+const Sound=(()=>{
+  let ctx=null,master=null,ambGain=null,on=false,bellT=null;
+  function init(){
+    if(ctx)return;
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    master=ctx.createGain(); master.gain.value=.5; master.connect(ctx.destination);
+    ambGain=ctx.createGain(); ambGain.gain.value=0; ambGain.connect(master);
+    /* 风：带通噪声 */
+    const len=ctx.sampleRate*2, buf=ctx.createBuffer(1,len,ctx.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+    const noise=ctx.createBufferSource(); noise.buffer=buf; noise.loop=true;
+    const bp=ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=420; bp.Q.value=.6;
+    const ng=ctx.createGain(); ng.gain.value=.16;
+    const lfo=ctx.createOscillator(); lfo.frequency.value=.13;
+    const lg=ctx.createGain(); lg.gain.value=.07;
+    lfo.connect(lg); lg.connect(ng.gain);
+    noise.connect(bp); bp.connect(ng); ng.connect(ambGain);
+    noise.start(); lfo.start();
+    /* 低鸣：两支微失谐正弦 */
+    for(const f of [55,55.7]){
+      const o=ctx.createOscillator(); o.frequency.value=f;
+      const g=ctx.createGain(); g.gain.value=.05;
+      o.connect(g); g.connect(ambGain); o.start();
+    }
+    scheduleBell();
+  }
+  function scheduleBell(){
+    clearTimeout(bellT);
+    bellT=setTimeout(()=>{if(on)bell();scheduleBell();},22000+Math.random()*26000);
+  }
+  function bell(){
+    if(!ctx||!on)return;
+    const t=ctx.currentTime;
+    for(const [f,g0] of [[196,.16],[392,.08],[586,.05],[837,.03]]){
+      const o=ctx.createOscillator(); o.frequency.value=f*(1+(Math.random()-.5)*.004);
+      const g=ctx.createGain();
+      g.gain.setValueAtTime(g0,t);
+      g.gain.exponentialRampToValueAtTime(.0001,t+4.5);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t+4.6);
+    }
+  }
+  function blip(f,dur,g0,type){
+    if(!ctx||!on)return;
+    const t=ctx.currentTime;
+    const o=ctx.createOscillator(); o.type=type||'sine'; o.frequency.value=f;
+    const g=ctx.createGain();
+    g.gain.setValueAtTime(g0,t);
+    g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+.02);
+  }
+  function rustle(){
+    if(!ctx||!on)return;
+    const t=ctx.currentTime, len=ctx.sampleRate*.25;
+    const buf=ctx.createBuffer(1,len,ctx.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+    const src=ctx.createBufferSource(); src.buffer=buf;
+    const hp=ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=1800;
+    const g=ctx.createGain(); g.gain.value=.1;
+    src.connect(hp); hp.connect(g); g.connect(master); src.start(t);
+  }
+  return {
+    kick(){if(on&&!ctx)init();if(ctx&&ctx.state==='suspended')ctx.resume();},
+    toggle(){
+      on=!on;
+      if(on){init();if(ctx.state==='suspended')ctx.resume();ambGain.gain.linearRampToValueAtTime(1,ctx.currentTime+1.2);}
+      else if(ctx){ambGain.gain.linearRampToValueAtTime(0,ctx.currentTime+.4);}
+      $('#btnSound').textContent=on?'🔊 音律':'🔇 音律';
+      $('#btnSound').classList.toggle('on',on);
+      return on;
+    },
+    tick(g){blip(1200,.06,g||.03,'triangle');},
+    rustle, thud(){blip(90,.22,.12);}, bell,
+    get on(){return on;},
+  };
+})();
+$('#btnSound').addEventListener('click',()=>Sound.toggle());
+
+/* ==================================================================
+   启动
+   ================================================================== */
+function boot(){
+  if(!DATA){document.body.innerHTML='<p style="padding:40px">数据未注入：请先运行 node tools/gen_atlas.js</p>';return;}
+  computeFit(); resetView(true);
+  buildOverlay(); buildRail('');
+  addEventListener('resize',()=>{
+    computeFit(); clampTarget(); animate();
+    if(regionOpen){clearTimeout(rvLayoutT);rvLayoutT=setTimeout(layoutCrop,120);}
+  });
+  setTimeout(hideHint,9000);
+}
+boot();
+</script>
+</body>
+</html>

@@ -1892,6 +1892,7 @@ async function dungeonRun(dnId) {
 /* ================= 结局 ================= */
 async function ending(id, name, en, paras) {
   setFlag('gameClear');
+  S.lastEnding = id;   // 记录最近一次终局（终章王座回访文案用）
   quest('q_done');
   await say(paras);
   logLine(`—— 「${name}」 ${en} ——`, 'endbanner');
