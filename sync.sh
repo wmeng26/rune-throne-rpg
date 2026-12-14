@@ -183,10 +183,12 @@ retry_net() {
 # ls-remote 不通时退到 api.github.com——注意 API 有几十秒边读缓存，
 # 所以调用方要允许「等一会儿再核」，并带上 no-cache 头 + 随机参数。
 remote_sha() {
-  local sha="" owner_repo="" url
+  local sha="" owner_repo="" url saved_attempts="$ATTEMPTS"
   url="${REMOTE_URL%.git}"
+  ATTEMPTS="${SYNC_VERIFY_ATTEMPTS:-3}"
   sha="$(retry_net "ls-remote" "${GIT_NET[@]}" ls-remote "$REMOTE" "refs/heads/$BRANCH" 2>/dev/null \
-        | awk '{print $1}' | head -1)"
+        | tr -d '\r' | grep -E '^[0-9a-f]{40}$' | head -1)"
+  ATTEMPTS="$saved_attempts"
   if [ -z "$sha" ] && command -v curl >/dev/null 2>&1; then
     case "$url" in
       https://github.com/*) owner_repo="${url#https://github.com/}" ;;
